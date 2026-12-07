@@ -1,0 +1,35 @@
+.payment-wheel{position:relative;width:100%;height:100%;min-width:0;isolation:isolate}
+.payment-wheel-stage{position:absolute;inset:0;overflow:clip;perspective-origin:53% 50%}
+.payment-wheel-deck{position:absolute;top:50%;left:53%;transform-style:preserve-3d}
+.payment-wheel-orbit-card{position:absolute;top:0;left:0;backface-visibility:hidden;transform-style:preserve-3d;will-change:transform,opacity}
+.payment-wheel-surface{height:100%;width:100%;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:30px;border:1px solid #7dd3fc20;border-radius:16px;background:radial-gradient(ellipse at 5% 0,#00ffff09,transparent 70%),linear-gradient(140deg,#131e31,#0d1525);box-shadow:0 22px 60px #0004}
+.payment-wheel-front .payment-wheel-surface{border-color:#7dd3fc32;box-shadow:0 24px 70px #0005}
+.payment-wheel-card-label{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11px}
+.payment-wheel-card-label svg{color:var(--accent-soft);opacity:.8;flex-shrink:0}
+.payment-wheel-card-label small{margin-left:auto;font-size:9px;letter-spacing:1px;color:#6b829c}
+.payment-wheel-card-value{font-size:clamp(17px,1.7vw,26px);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9e5f1}
+.payment-wheel-card-hint{font-size:9px;color:#71869f}
+.payment-wheel-progress{position:absolute;left:7%;top:50%;transform:translateY(-50%);z-index:4;width:clamp(170px,21vw,310px);pointer-events:none}
+.payment-wheel-progress>div>span{font-size:8px;letter-spacing:2px;color:var(--accent-soft)}
+.payment-wheel-progress h2{font-size:clamp(24px,2.65vw,42px);font-weight:450;line-height:1.2;letter-spacing:-1.2px;margin:14px 0 13px;text-wrap:balance}
+.payment-wheel-progress p{color:var(--muted);font-size:11px;line-height:1.9;max-width:225px}
+.payment-wheel-index{position:absolute;right:3%;top:100px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;z-index:5}
+.payment-wheel-index button{display:flex;align-items:center;gap:8px;min-height:22px;padding:2px 0;border:0;background:none;font-size:10px;font-weight:400;color:#8190a8;cursor:pointer;transition:color .2s}
+.payment-wheel-index button>span{font-size:8px;opacity:.45}
+.payment-wheel-index button[aria-current=step]{color:#e2eef8;font-weight:600}
+.payment-wheel-index button:hover:not(:disabled){color:var(--accent-soft)}
+.payment-wheel-index button:disabled{opacity:.4;cursor:default}
+.payment-wheel-index svg{color:var(--success)}
+.payment-wheel-motion-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.payment-window .payment-wheel-front>.payment-wheel-face>.field{width:100%;gap:0}
+.payment-wheel-face>.field>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.payment-window .payment-card .payment-wheel-face>.field input{min-height:50px;padding:10px 0;font-size:clamp(16px,1.5vw,23px);border:0!important;border-bottom:1px solid #7dd3fc36!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.payment-window .payment-card .payment-wheel-face>.field input:focus{border-bottom-color:var(--accent-soft)!important}
+.payment-wheel-final .payment-wheel-deck{visibility:hidden;pointer-events:none}
+.payment-wheel-final .payment-wheel-progress{top:82px;left:max(40px,calc(50% - 470px));transform:none;width:500px}
+.payment-wheel-final .payment-wheel-progress h2{font-size:24px;letter-spacing:-.6px;margin-top:8px}
+.payment-wheel-final .payment-wheel-progress p{display:none}
+.payment-wheel-final-content{position:absolute;top:168px;bottom:112px;left:0;right:0;margin-inline:auto;width:min(940px,calc(100% - 370px));padding:0 12px 20px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+@media(max-width:1050px){.payment-wheel-progress{left:4%;width:21%}.payment-wheel-index{right:2%;max-width:160px}.payment-wheel-index button{font-size:9px}.payment-wheel-surface{padding:24px;gap:20px}.payment-wheel-final-content{width:calc(100% - 240px);left:0;right:160px}.payment-wheel-final .payment-wheel-progress{left:30px}}
+@media(max-width:850px){.payment-wheel-stage{perspective-origin:50% 48%}.payment-wheel-deck{left:50%;top:48%}.payment-wheel-progress{left:8%;top:96px;transform:none;width:70%}.payment-wheel-progress h2{font-size:27px;margin:9px 0}.payment-wheel-progress p{display:none}.payment-wheel-index{display:none}.payment-wheel-final-content{width:calc(100% - 40px);left:0;right:0;top:185px}.payment-wheel-final .payment-wheel-progress{top:95px;left:26px;width:calc(100% - 52px)}.payment-wheel-surface{gap:16px;padding:22px}.payment-wheel-card-label{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.payment-wheel-index button{transition:none}.payment-wheel-orbit-card{will-change:auto}}
