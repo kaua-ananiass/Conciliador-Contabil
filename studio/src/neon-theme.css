@@ -1,0 +1,117 @@
+/* Conciliador: futuristic cyan system. Local fonts and assets, no CDN dependency. */
+:root {
+  --neon-cyan: #00ffff;
+  --dark-purple: #1a0a2e;
+  --black: #000000;
+  --white: #ffffff;
+  --electric-blue: #3b82f6;
+  --neon-green: #00ff88;
+  --glow-cyan: rgba(0,255,255,.15);
+  --font-crypto: Inter,"Plus Jakarta Sans","Segoe UI",sans-serif;
+}
+:root:not([data-theme=light]) {
+  --bg:#0a0a1a;--surface:#101226;--surface-raised:#151a33;--field:#090e20;
+  --text:#f0f7ff;--muted:#93a5bd;--line:#607da329;
+  --accent:var(--neon-cyan);--accent-soft:#74f3f4;--focus:var(--neon-cyan);--sky:#77b9ff;
+  --success:#57edb0;--green:#0b302d;--paper:#101c30;--ink:#f0f7ff;
+  --font-body:var(--font-crypto);--font-display:var(--font-crypto);
+}
+html[data-theme=dark] .app {
+  background:radial-gradient(ellipse 75% 520px at 12% -120px,#25103a99,transparent 80%),radial-gradient(ellipse 50% 700px at 105% 24%,#003e4b35,transparent 80%),var(--bg);
+}
+html[data-theme=dark] .topbar {background:#090c1de8;border-bottom-color:#00ffff19;box-shadow:0 6px 35px #0000001f;}
+html[data-theme=dark] .brand {letter-spacing:-.8px;}
+html[data-theme=dark] .brand-mark {color:var(--neon-cyan);background:linear-gradient(135deg,#00ffff14,#3b82f60a);border-color:#00ffff40;box-shadow:0 0 20px #00ffff0d,inset 0 1px 0 #ffffff0d;}
+html[data-theme=dark] .brand-sub {color:#7e93af;}
+html[data-theme=dark] .topbar nav button {border:1px solid transparent;border-radius:12px;}
+html[data-theme=dark] .topbar nav button.active {background:linear-gradient(130deg,#00ffff12,#3b82f60d);border-color:#00ffff40;color:var(--neon-cyan);box-shadow:inset 0 -1px 0 #00ffff35,0 0 20px #00ffff0a;}
+html[data-theme=dark] .topbar nav button:hover {color:var(--white);background:#00ffff0a;}
+html[data-theme=dark] .topbar .company-select {background:#10152a;border-color:#607da32e;color:var(--accent-soft);}
+html[data-theme=dark] .theme-toggle {background:#11172a;border-color:#607da339;color:#b2c4dd;}
+html[data-theme=dark] h1 {font-weight:650;letter-spacing:-1.6px;}
+html[data-theme=dark] .eyebrow {color:#65dbe2;letter-spacing:2.5px;}
+html[data-theme=dark] .dot {color:var(--neon-cyan);text-shadow:0 0 14px #00ffff70;}
+html[data-theme=dark] :is(.primary,.form-footer .save) {background:linear-gradient(120deg,#00eeee,#35c6f4);border-color:#8cfaff88;color:#041521;box-shadow:0 0 20px var(--glow-cyan),inset 0 1px 0 #ffffff60;font-weight:700;}
+html[data-theme=dark] :is(.primary,.form-footer .save):hover:not(:disabled) {background:linear-gradient(120deg,#6bffff,#60ceff);border-color:#b0ffff;box-shadow:0 0 30px #00ffff30,0 8px 24px #0003;color:#031420;transform:translateY(-2px);}
+html[data-theme=dark] :is(.secondary,.quiet,.icon,.text-button):hover:not(:disabled) {background:#00ffff0b;border-color:#00ffff45;color:var(--neon-cyan);box-shadow:0 0 16px #00ffff09;}
+html[data-theme=dark] .secondary {background:#12182d;border-color:#607da336;}
+html[data-theme=dark] .overview-grid {gap:18px;}
+html[data-theme=dark] .overview-card {background:radial-gradient(ellipse at 100% 0,#3b82f610,transparent 75%),linear-gradient(145deg,#14192f,#0f1227);border:1px solid #607da32d;border-radius:18px;box-shadow:inset 0 1px 0 #91cfff08,0 12px 30px #0002;}
+html[data-theme=dark] .overview-card::after {content:"";position:absolute;top:0;left:22px;right:22px;height:1px;background:linear-gradient(90deg,transparent,#3b82f660,transparent);pointer-events:none;}
+html[data-theme=dark] .overview-card:hover {border-color:#00ffff42;box-shadow:0 0 24px #00ffff0a,0 14px 36px #0004;}
+html[data-theme=dark] .overview-card-paper {background:radial-gradient(ellipse at 10% 0,#00ffff12,transparent 70%),linear-gradient(135deg,#10232f,#11162d);border-color:#00ffff36;color:var(--text);}
+html[data-theme=dark] .overview-card-paper::after {background:linear-gradient(90deg,transparent,#00ffff8c,transparent);}
+html[data-theme=dark] .overview-card:last-child {background:radial-gradient(ellipse at 100% 0,#00ff8809,transparent 75%),linear-gradient(145deg,#111d2b,#101427);}
+html[data-theme=dark] :is(.overview-top,.overview-caption,.overview-card-paper .overview-top,.overview-card-paper .overview-caption) {color:var(--muted);}
+html[data-theme=dark] :is(.overview-value,.overview-card-paper .overview-value) {color:var(--text);font-weight:600;}
+html[data-theme=dark] .overview-card-paper .overview-value {text-shadow:0 0 28px #00ffff1a;}
+html[data-theme=dark] :is(.overview-icon,.overview-card-paper .overview-icon) {color:var(--neon-cyan);background:#00ffff09;border-color:#00ffff26;border-radius:10px;}
+html[data-theme=dark] .overview-card:nth-child(2) .overview-icon {color:#80b6ff;background:#3b82f60c;border-color:#3b82f635;}
+html[data-theme=dark] .overview-card:last-child .overview-icon {color:var(--neon-green);background:#00ff8808;border-color:#00ff8828;}
+html[data-theme=dark] .overview-track {background:#60a5fa12;height:4px;}
+html[data-theme=dark] .overview-track>span {background:linear-gradient(90deg,#3b82f6,#00ffbb);box-shadow:0 0 12px #00ff8850;}
+html[data-theme=dark] :is(.ledger-panel,.settings-block) {background:linear-gradient(150deg,#11172b,#0c1021 80%);border-color:#607da32d;border-radius:18px;box-shadow:inset 0 1px 0 #d7eeff06,0 18px 50px #0002;}
+html[data-theme=dark] .settings-block:hover {border-color:#00ffff30;}
+html[data-theme=dark] .connections-grid .settings-block {border-top-color:#00ffff40;}
+html[data-theme=dark] :is(th,.ledger-toolbar) {background:#10182b;color:#a1b4cf;border-color:#607da329;}
+html[data-theme=dark] td {color:#c3d1e5;border-color:#607da31c;}
+html[data-theme=dark] tr:hover td {background:#00ffff05;}
+html[data-theme=dark] :is(.ledger-foot,.payment-date-range,.classification,.payment-review,.internal) {border-color:var(--line);}
+html[data-theme=dark] :is(input,select,textarea,.account-name) {background:var(--field);color:var(--text);border-color:#607da33c;}
+html[data-theme=dark] :is(input,textarea)::placeholder {color:#7487a3;}
+html[data-theme=dark] :is(input,select,textarea):focus {background:#0e172c;border-color:#00ffff70;box-shadow:0 0 0 3px #00ffff09,0 0 20px #00ffff07;}
+html[data-theme=dark] .ledger-toolbar .search:focus-within {border-color:#00ffff65;}
+html[data-theme=dark] .ledger-toolbar .search input {background:transparent;}
+html[data-theme=dark] .payment-date-range input {background:transparent;}
+html[data-theme=dark] :is(.field>span,.part-labels,.part-hint,.part-more) {color:#9badc7;}
+html[data-theme=dark] .status {background:#3b82f60c;color:#96bdff;border-color:#3b82f631;}
+html[data-theme=dark] .status-dot {background:currentColor;}
+html[data-theme=dark] :is(.status.done,.connection.online) {background:#00ff8808;color:#57edb0;border-color:#00ff8826;}
+html[data-theme=dark] :is(dialog,dialog.payment-window) {background:radial-gradient(ellipse at 100% 0,#1a0a2e80,transparent 65%),#0e1427;border:1px solid #6083ad40;border-radius:20px;box-shadow:0 0 65px #00ffff06,0 30px 100px #0009;}
+html[data-theme=dark] .payment-card {background:linear-gradient(145deg,#131c32,#0f1528);border-color:var(--line);border-radius:16px;}
+html[data-theme=dark] .payment-window .form-footer {background:#0e1427f2;border-color:var(--line);}
+html[data-theme=dark] :is(.part-row .account-name,.part-details input,.history-preview,.modal-search) {background:var(--field);color:var(--text);border-color:var(--line);}
+html[data-theme=dark] :is(.account-name,.part-more):hover {background:#00ffff08;color:var(--accent-soft);border-color:#00ffff50;}
+html[data-theme=dark] :is(.add-part,.accounting-preview>summary,.intercompany-card) {background:#00ffff05;border-color:#00ffff28;color:var(--accent-soft);}
+html[data-theme=dark] :is(.add-part,.accounting-preview>summary):hover {background:#00ffff0b;border-color:#00ffff65;}
+html[data-theme=dark] :is(.document-results,.supplier-popover) {background:#141d34;border-color:#00ffff35;box-shadow:0 16px 45px #0007;}
+html[data-theme=dark] :is(.document-results button,.supplier-popover [role=option],.account-results button):hover {background:#00ffff0b;}
+html[data-theme=dark] .guia-account-panel {background:linear-gradient(145deg,#141b30,#101427);border-color:var(--line);}
+html[data-theme=dark] :is(.imposto-subtabs,.imposto-ai-input) {background:#11182b;border-color:#607da335;box-shadow:inset 0 1px 0 #ffffff04,0 6px 30px #0002;}
+html[data-theme=dark] .imposto-ai-input:focus-within {background:#121e32;border-color:#00ffff5c;box-shadow:0 0 24px #00ffff0a;}
+html[data-theme=dark] .imposto-ai-input button {color:var(--neon-cyan);background:#00ffff12!important;}
+html[data-theme=dark] .imposto-ai-input button:hover:not(:disabled) {background:#00ffff25!important;}
+html[data-theme=dark] .imposto-ai-input button.attach-receipt {background:transparent!important;color:var(--muted);}
+html[data-theme=dark] :is(.imposto-subtabs>button[aria-selected=true],.imposto-chat-row.active) {background:linear-gradient(120deg,#00ffff0b,#3b82f607);border-color:#00ffff30;color:var(--accent-soft);}
+html[data-theme=dark] .imposto-sidebar button.imposto-new-chat {background:#00ffff08;border-color:#00ffff26;color:var(--accent-soft);}
+html[data-theme=dark] .guia-message.user .guia-message-content {background:#3b82f60d;border-color:#3b82f62c;}
+html[data-theme=dark] :is(.guia-proposal,.file-upload-card,.imposto-attachment) {background:linear-gradient(145deg,#141d32,#10162a);border-color:var(--line);}
+html[data-theme=dark] .file-upload-zone {background:radial-gradient(ellipse at 50% 0,#00ffff08,transparent 75%),#0e142780;border-color:#6083ad40;border-radius:20px;}
+html[data-theme=dark] .file-upload-symbol {background:#00ffff09;color:var(--neon-cyan);border:1px solid #00ffff1c;box-shadow:0 0 30px #00ffff07;}
+html[data-theme=dark] .file-upload-zone:hover,html[data-theme=dark] .file-upload-zone.dragging {background:#00ffff06;border-color:#00ffff65;box-shadow:0 0 0 4px #00ffff05,0 0 32px #00ffff08;}
+html[data-theme=dark] :is(.guia-error,.guia-proposal-error,.error-banner,.notice) {background:#3b82f60b;border-color:#3b82f636;color:#a8cbff;}
+html[data-theme=dark] .danger {background:#ff66770b;border-color:#ff66772e;color:#ffa4b1;}
+html[data-theme=dark] :is(.toast,.working,.payment-window-toast) {background:#0e2728;border-color:#00ff882e;color:#9af4ce;}
+html[data-theme=dark] .empty-icon {background:#00ffff08;border-color:#00ffff24;color:var(--neon-cyan);}
+html[data-theme=dark] .saved-payment>td:first-child {box-shadow:inset 3px 0 var(--neon-cyan);}
+html[data-theme=dark] ::-webkit-scrollbar-thumb {background:#3b82f63d;border-radius:10px;}
+html[data-theme=dark] :is(button,a,summary,[role=button],[role=tab],[role=option]) {cursor:pointer;}
+html[data-theme=dark] :is(button:disabled,[aria-disabled=true]) {cursor:not-allowed;}
+@media(max-width:760px) {
+  html[data-theme=dark] .overview-grid {gap:10px;}
+  html[data-theme=dark] .overview-card {border-radius:14px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-theme=dark] .file-upload-symbol {animation:neon-breathe 4s ease-in-out infinite;}
+  @keyframes neon-breathe {50%{box-shadow:0 0 34px #00ffff17;border-color:#00ffff35;}}
+}
+
+/* Text dates keep an actual insertion caret instead of native date segments. */
+.payment-date-range label.date-range-field{position:relative;display:flex;align-items:center;gap:9px;padding:7px 11px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--muted);transition:border-color .2s,box-shadow .2s,background .2s;cursor:text;}
+.payment-date-range .date-range-field>span:first-child{font-size:10px;min-width:19px;}
+.payment-date-range .date-range-field>svg{flex-shrink:0;color:var(--accent-soft);opacity:.8;pointer-events:none;}
+.payment-date-range .date-range-field input,.payment-date-range .date-range-field input:hover,.payment-date-range .date-range-field input:focus{width:111px;min-width:0;min-height:24px;padding:0;border:0;border-radius:0;outline:0;background:none;box-shadow:none;font-size:12px;letter-spacing:.3px;font-variant-numeric:tabular-nums;cursor:text;caret-color:var(--accent);color:var(--text);}
+.payment-date-range .date-range-field:focus-within{border-color:var(--accent-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 8%,transparent);}
+.payment-date-range .date-range-field[data-invalid=true]{border-color:#e97586;}
+.payment-date-range .date-range-error{position:absolute;bottom:-15px;left:11px;font-size:9px;color:#e97586;white-space:nowrap;}
+html[data-theme=light] .payment-date-range .date-range-field{background:var(--field);}
