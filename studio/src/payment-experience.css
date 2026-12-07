@@ -1,0 +1,94 @@
+/* A full-window stage. Only the individual wheel cards have a surface. */
+html[data-theme=dark] dialog.payment-window.payment-experience[open]{position:fixed;inset:0;display:block;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:radial-gradient(ellipse at 55% 48%,#11233338,transparent 60%),#080d18;box-shadow:none;overflow:hidden;animation:none}
+.payment-experience::backdrop{background:#080d18;backdrop-filter:none}
+.payment-experience .payment-window-close{position:absolute;top:25px;right:30px;z-index:12;width:32px;height:32px;color:var(--muted)}
+.payment-experience>.form-heading{display:none}
+.payment-experience>.form-title{position:absolute;top:29px;left:38px;margin:0;z-index:6;pointer-events:none}
+.payment-experience>.form-title h1{font-size:13px;font-weight:500;letter-spacing:0;color:#a6b4c8}
+.payment-experience>.form-title>p,.payment-experience .connection-pills{display:none}
+html[data-theme=dark] .payment-experience .payment-card{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;display:block;overflow:hidden;border:0;border-radius:0;background:none;box-shadow:none}
+html[data-theme=dark] .payment-experience .form-footer{position:absolute;left:38px;right:38px;bottom:36px;display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;z-index:7;background:none;border:0;backdrop-filter:none;box-shadow:none}
+.payment-experience .form-footer>div{gap:12px;align-items:center}
+.payment-experience .form-footer .secondary{min-width:0;background:transparent;border:0;color:#7c8ea8;box-shadow:none;padding-inline:8px}
+.payment-experience .form-footer .payment-step-back{min-width:0;color:#a9b6c9}
+.payment-experience .form-footer .payment-step-next,.payment-experience .form-footer .save{min-width:135px;border-radius:25px;padding:11px 19px;min-height:41px;font-size:12px}
+.payment-experience>.keyboard-note{position:absolute;bottom:12px;left:0;right:0;justify-content:center;margin:0;font-size:8px;z-index:6;color:#5f728b;pointer-events:none}
+.payment-experience>.error-banner,.payment-experience>.payment-window-toast{position:absolute;top:67px;left:50%;transform:translateX(-50%);width:min(570px,calc(100% - 60px));margin:0;z-index:12;border-radius:12px;font-size:12px}
+.payment-experience .payment-final>.intercompany-card{margin-top:0}
+.payment-experience .payment-final .classification{border-top:0}
+@media(max-width:850px){.payment-experience>.form-title{left:26px;top:26px}.payment-experience .payment-window-close{top:19px;right:19px}html[data-theme=dark] .payment-experience .form-footer{left:24px;right:24px;bottom:28px;flex-wrap:wrap;gap:12px}.payment-experience .form-footer>div{width:auto;margin-left:auto;gap:6px}.payment-experience .form-footer button{min-width:0}.payment-experience>.keyboard-note{display:none}.payment-experience .form-footer .check{font-size:9px}}
+
+html[data-theme=dark] .payment-experience .payment-card{overflow:clip}
+.payment-experience>.keyboard-note{display:none}
+
+.payment-experience .payment-final .section-title h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.payment-experience .payment-final .section-title{justify-content:flex-end;margin-bottom:4px}
+
+/* Keep edited and autofilled values at the same size as the empty field. */
+.payment-experience .payment-card .payment-wheel-front .payment-wheel-face>.field input,
+.payment-experience .payment-card .payment-wheel-front .payment-wheel-face>.field input:hover,
+.payment-experience .payment-card .payment-wheel-front .payment-wheel-face>.field input:focus,
+.payment-experience .payment-card .payment-wheel-front .payment-wheel-face>.field input:-webkit-autofill{
+ font-family:inherit!important;font-size:clamp(18px,1.5vw,23px)!important;font-weight:450!important;line-height:1.45!important;min-height:50px;font-variant-numeric:tabular-nums;
+ -webkit-text-fill-color:var(--text);caret-color:var(--accent-soft);
+}
+
+/* The accounting step has a larger reading scale than the individual field cards. */
+.payment-experience .payment-wheel-final{--classification-width:min(1140px,calc(100vw - 300px));--classification-right:140px}
+.payment-experience .payment-wheel-final-content{width:var(--classification-width);left:0;right:var(--classification-right);top:170px;bottom:104px;padding:0 12px 24px;scrollbar-gutter:stable}
+.payment-experience .payment-wheel-final .payment-wheel-progress{left:calc((100% - var(--classification-right) - var(--classification-width))/2 + 12px);width:600px}
+.payment-experience .payment-wheel-final .payment-wheel-progress h2{font-size:29px}
+.payment-experience .payment-final{font-size:14px}
+.payment-experience .payment-final>.intercompany-card{padding:15px 18px;margin-bottom:22px}
+.payment-experience .payment-final .intercompany-heading{gap:13px}
+.payment-experience .payment-final .intercompany-heading strong{font-size:14px}
+.payment-experience .payment-final .intercompany-heading small{font-size:12px;line-height:1.7}
+.payment-experience .payment-final .intercompany-heading button{font-size:12px}
+.payment-experience .payment-final .classification{margin-top:22px;padding-top:0}
+.payment-experience .payment-final .section-title{margin-bottom:12px}
+.payment-experience .payment-final .section-title .text-button{font-size:12px}
+.payment-experience .payment-final :is(.part-labels,.part-row){grid-template-columns:104px 116px minmax(150px,1fr) 160px 28px;gap:12px}
+.payment-experience .payment-final .part-labels{font-size:12px;margin-bottom:9px}
+.payment-experience .payment-final .part-labels span:first-child{font-size:12px}
+.payment-experience .payment-final .part-row :is(input,select,.account-name){min-height:44px;font-size:14px;line-height:1.5;padding:10px 12px}
+.payment-experience .payment-final .part-row .input-action input{padding-right:32px}
+.payment-experience .payment-final .parts{gap:13px}
+.payment-experience .payment-final .part-more{font-size:10px;min-height:20px;margin-top:4px}
+.payment-experience .payment-final .add-part{min-height:39px;margin-top:12px;font-size:13px}
+.payment-experience .payment-final .part-hint{font-size:10px;margin-top:9px}
+.payment-experience .payment-final .payment-review{margin-top:22px;padding-top:20px}
+.payment-experience .payment-final .totals{gap:14px;margin-bottom:18px}
+.payment-experience .payment-final .totals>div{min-height:98px;padding:17px 20px;border-radius:14px;background:linear-gradient(145deg,#12213480,#0c172566);border-color:#7dd3fc24}
+.payment-experience .payment-final .totals span{font-size:12px;line-height:1.5}
+.payment-experience .payment-final .totals strong{font-size:clamp(24px,2vw,30px);line-height:1.3;margin-top:9px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.payment-experience .payment-final .totals>div.balanced{border-color:#34d39936;background:linear-gradient(145deg,#0c2a2738,#0b192466)}
+.payment-experience .payment-final .totals>div.unbalanced{border-color:#f5be5a45;background:#2a21142b}
+.payment-experience .payment-final .accounting-preview{margin-bottom:16px}
+.payment-experience .payment-final .accounting-preview>summary{min-height:42px;font-size:13px;padding:10px 14px}
+.payment-experience .payment-final .history-preview{padding:14px 16px}
+.payment-experience .payment-final .history-preview span{font-size:12px}
+.payment-experience .payment-final .history-preview p{font-size:14px;line-height:1.7;margin-top:5px}
+.payment-experience .payment-final .balance-status{font-size:12px;margin-top:12px;gap:12px;flex-wrap:wrap}
+.payment-experience .payment-final .balance-status small{font-size:11px}
+.payment-experience .payment-final .internal{margin-top:14px;padding-top:12px}
+.payment-experience .payment-final .internal summary{font-size:12px}
+@media(max-width:1050px){
+ .payment-experience .payment-wheel-final{--classification-width:calc(100vw - 64px);--classification-right:0px}
+ .payment-wheel-final .payment-wheel-index{display:none}
+ .payment-experience .payment-final :is(.part-labels,.part-row){grid-template-columns:86px 100px minmax(110px,1fr) 130px 26px;gap:9px}
+}
+@media(max-width:650px){
+ .payment-experience .payment-wheel-final{--classification-width:calc(100vw - 28px)}
+ .payment-experience .payment-wheel-final .payment-wheel-progress{width:calc(100% - 50px)}
+ .payment-experience .payment-wheel-final .payment-wheel-progress h2{font-size:24px}
+ .payment-experience .payment-final .part-labels{display:none}
+ .payment-experience .payment-final .part-row{grid-template-columns:72px 90px minmax(80px,1fr) 26px;gap:8px}
+ .payment-experience .payment-final .part-row .account-name{grid-column:1/-1;grid-row:2}
+ .payment-experience .payment-final .part-row>.remove{grid-column:4;grid-row:1}
+ .payment-experience .payment-final .part-row>input{grid-column:3;grid-row:1}
+ .payment-experience .payment-final .part-row :is(input,select,.account-name){font-size:13px;padding-inline:8px}
+ .payment-experience .payment-final .totals{gap:7px}
+ .payment-experience .payment-final .totals>div{padding:12px 9px;min-height:90px}
+ .payment-experience .payment-final .totals span{font-size:10px}
+ .payment-experience .payment-final .totals strong{font-size:21px}
+}
