@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480"><defs><radialGradient id="a"><stop stop-color="#123a48"/><stop offset="1" stop-color="#050b14"/></radialGradient></defs><rect width="1280" height="480" rx="24" fill="#050b14"/><rect x="1" y="1" width="1278" height="478" rx="24" fill="url(#a)" stroke="#1b3544"/><style>.contia-prop,.contia-happy-smile{display:none}text{font-family:Inter,Segoe UI,sans-serif}</style><text x="76" y="104" fill="#34d399" font-size="13" letter-spacing="4">CLAREZA PARA CADA LANÇAMENTO</text><text x="72" y="186" fill="#e2e8f0" font-size="57" font-weight="650">Conciliador Contábil</text><text x="76" y="230" fill="#94afc1" font-size="21">Pagamentos organizados. Contabilidade conectada.</text><path d="M76 290H800" stroke="#22414d"/><text x="76" y="335" fill="#7dd3fc" font-size="17">Lançamentos por etapas</text><text x="360" y="335" fill="#7dd3fc" font-size="17">Regras inteligentes</text><text x="616" y="335" fill="#7dd3fc" font-size="17">Consulta fiscal</text><text x="76" y="401" fill="#8aa9b9" font-size="15">Tauri + React · Dados locais · Integrações de leitura</text><svg x="910" y="90" width="220" height="280" class="contia-character" viewBox="0 0 200 220" fill="none" focusable="false">
+    <circle cx="117" cy="34" r="25" fill="#344f47"/>
+    <path d="M120 19c10 1 15 8 15 16" stroke="#527468" stroke-width="4" stroke-linecap="round"/>
+    <path d="M37 95C34 56 68 43 102 45c42-8 66 18 68 51l5 62c-3 34-26 54-70 54-43 0-67-16-72-51l4-66Z" fill="#304c44"/>
+    <path d="M43 82c25 2 47-7 63-18 23 2 42 8 56 19 10 20 13 54 8 77-16 16-42 23-66 23-26 0-50-7-69-23-5-26-3-54 8-78Z" fill="#9bd2bb"/>
+    <path d="M35 85c4-29 29-40 65-40 33-4 52 7 64 31-14-11-33-16-58-12-20 11-41 20-71 21Z" fill="#304c44"/>
+    <path d="m139 68 18-6" stroke="#e4c88b" stroke-width="4" stroke-linecap="round"/>
+    <path d="M35 159c22 13 44 19 69 19 23 0 47-5 66-18-5 35-28 50-65 52-35-1-59-16-70-53Z" fill="#304c44"/>
+    <path d="m78 184 27 9 26-9-26 24-27-24Z" fill="#f0f1e2"/>
+    <g class="contia-glasses" stroke="#527f6d" stroke-width="3.4">
+     <rect x="51" y="94" width="45" height="39" rx="14"/>
+     <rect x="108" y="94" width="45" height="39" rx="14"/>
+     <path d="M96 110c4-3 8-3 12 0"/>
+    </g>
+    <g class="contia-gaze">
+     <g class="contia-eye" ><ellipse cx="75" cy="114" rx="6.4" ry="10" fill="#254a3d"/></g>
+     <g class="contia-eye" ><ellipse cx="131" cy="114" rx="6.4" ry="10" fill="#254a3d"/></g>
+    </g>
+    <path class="contia-smile" d="M94 148q9 8 18 0" stroke="#4b7f69" stroke-width="3.4" stroke-linecap="round"/>
+    <path class="contia-happy-smile" d="M92 147q11 15 22 0" stroke="#4b7f69" stroke-width="3.4" stroke-linecap="round"/>
+    <g class="contia-prop contia-organizing" >
+     <g class="contia-sheet-back"><rect x="133" y="145" width="51" height="65" rx="7" transform="rotate(10 158 177)" fill="#678c7b"/></g>
+     <g class="contia-sheet-middle"><rect x="130" y="143" width="51" height="65" rx="7" transform="rotate(-7 155 175)" fill="#b6d7c6"/></g>
+     <g class="contia-sheet-front"><rect x="135" y="141" width="51" height="65" rx="7" fill="#edf1df"/><path d="M146 157h28m-28 10h28m-28 10h17" stroke="#86a792" stroke-width="3.2" stroke-linecap="round"/><path d="m151 190 5 5 12-12" stroke="#497d63" stroke-width="3.2" stroke-linecap="round"/></g>
+    </g>
+    <g class="contia-prop contia-writing" >
+     <g transform="rotate(6 161 179)"><rect x="132" y="143" width="56" height="67" rx="7" fill="#edf1df"/><path d="M143 157h22" stroke="#b2c8b3" stroke-width="3" stroke-linecap="round"/><path class="contia-written-line line-one" d="M143 171h29" stroke="#638a70" stroke-width="2.8" stroke-linecap="round"/><path class="contia-written-line line-two" d="M143 182h23" stroke="#638a70" stroke-width="2.8" stroke-linecap="round"/></g>
+     <g class="contia-pencil-motion" >
+      <g transform="rotate(33 169 160)"><rect x="165" y="139" width="7" height="34" rx="2" fill="#dfbe76"/><path d="m165 173 3.5 9 3.5-9" fill="#e5d6ae"/><path d="m167 178 1.5 4 1.5-4" fill="#355746"/><path d="M168.5 144v24" stroke="#b48d48" stroke-width="1.3"/></g>
+     </g>
+    </g>
+    <g class="contia-prop contia-searching" >
+     <g class="contia-loupe-motion">
+      <path d="m160 158 21 28" stroke="#304c44" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="145" cy="138" r="25" fill="#bce8d7" fill-opacity=".55" stroke="#3f6a58" stroke-width="6"/>
+      <circle cx="145" cy="138" r="20" stroke="#91c5ae" stroke-width="1.5"/>
+      <path d="M131 135c1-7 6-12 13-12" stroke="#edf9ec" stroke-opacity=".85" stroke-width="3" stroke-linecap="round"/>
+     </g>
+    </g>
+   </svg><text x="1020" y="402" text-anchor="middle" fill="#e2e8f0" font-size="23">Contia</text><text x="1020" y="429" text-anchor="middle" fill="#7dd3fc" font-size="13">Sua assistente contábil inteligente.</text></svg>
