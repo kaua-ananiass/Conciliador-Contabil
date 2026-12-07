@@ -1,0 +1,49 @@
+/* Original vertical form, with a smaller frame and tighter spacing. */
+dialog.payment-window[open]{display:flex;flex-direction:column;width:min(960px,calc(100vw - 56px));max-height:calc(100dvh - 48px);padding:16px 20px 12px;overflow:hidden;margin:auto;border-radius:20px}
+.payment-window>.form-heading,.payment-window>.form-title,.payment-window>.keyboard-note,.payment-window>.error-banner,.payment-window>.payment-window-toast{flex-shrink:0}
+.payment-window .form-heading{margin-bottom:5px;min-height:16px}
+.payment-window .form-title{margin-bottom:10px}
+.payment-window .form-title h1{font-size:23px}
+.payment-window .form-title p{font-size:10px;margin-top:4px}
+.payment-window .payment-card{display:block;min-height:0;padding:16px 18px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:14px}
+.payment-window .form-grid{gap:8px 12px}
+.payment-window .field{gap:4px}
+.payment-window .field>span{font-size:10px}
+.payment-window .payment-card :is(input:not([type=checkbox]),select,.account-name){min-height:31px;font-size:12px;padding-top:6px;padding-bottom:6px}
+.payment-window .intercompany-card{padding:9px 12px;margin-top:3px}
+.payment-window .intercompany-heading strong{font-size:11px}
+.payment-window .intercompany-heading small{font-size:10px;line-height:1.5}
+.payment-window .classification{margin-top:13px;padding-top:12px}
+.payment-window .section-title{margin-bottom:8px}
+.payment-window .section-title h2{font-size:15px}
+.payment-window .section-title .text-button{font-size:10px}
+.payment-window .part-labels{font-size:9px;margin-bottom:5px}
+.payment-window .parts{gap:5px}
+.payment-window .part-more{font-size:8px;min-height:15px;margin-top:1px}
+.payment-window .add-part{min-height:28px;margin-top:5px;font-size:11px}
+.payment-window .part-hint{font-size:8px;margin-top:5px}
+.payment-window .payment-review{margin-top:11px;padding-top:11px}
+.payment-window .totals{gap:9px;margin-bottom:9px}
+.payment-window .totals>div{padding:8px 11px;border-radius:10px}
+.payment-window .totals span{font-size:9px}
+.payment-window .totals strong{font-size:16px;margin-top:3px}
+.payment-window .accounting-preview{margin:0 0 9px}
+.payment-window .accounting-preview>summary{min-height:31px;padding:6px 10px;font-size:11px}
+.payment-window .history-preview{padding:8px 10px}
+.payment-window .history-preview span,.payment-window .history-preview p{font-size:10px;line-height:1.5}
+.payment-window .balance-status{margin-top:7px;font-size:10px}
+.payment-window .balance-status small{font-size:9px}
+.payment-window .internal{margin-top:7px;padding-top:7px}
+.payment-window .internal summary{font-size:10px}
+.payment-window .form-footer{position:sticky;bottom:-16px;margin-top:10px;padding:10px 0 0;z-index:3;border-top:1px solid var(--line)}
+.payment-window .form-footer button{min-height:35px;padding:8px 14px;font-size:11px}
+.payment-window .form-footer .save{min-width:155px}
+.payment-window .form-footer .check{font-size:10px}
+.payment-window .keyboard-note{font-size:8px;margin-top:8px}
+@media(max-width:760px){
+ dialog.payment-window[open]{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:14px 12px 10px}
+ .payment-window .payment-card{padding:12px}
+ .payment-window .connection-pills{position:static;margin-top:7px;flex-wrap:wrap}
+ .payment-window .form-footer{bottom:-12px}
+ .payment-window .keyboard-note{display:none}
+}
