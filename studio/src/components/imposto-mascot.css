@@ -1,0 +1,31 @@
+.contia-mascot{position:relative;display:inline-grid;width:150px;height:165px;flex-shrink:0;isolation:isolate;vertical-align:middle}.contia-mascot .imposto-mascot-body{position:relative;display:block;width:100%;height:100%;transform-origin:50% 90%;animation:contia-float 6s ease-in-out infinite}.contia-character{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 14px #00000012)}.contia-mascot .imposto-mascot-glow{position:absolute;inset:25% 10% 0;z-index:-1;border-radius:50%;background:radial-gradient(ellipse,#8ed9bd15,transparent 72%);filter:blur(16px);transition:opacity .4s}.contia-eye{transform-box:view-box;animation:contia-blink 6s ease-in-out infinite}.contia-gaze{transform-box:view-box;transition:transform .5s ease}.contia-happy-smile{opacity:0;transition:opacity .3s}.contia-smile{transition:opacity .3s}.contia-mascot.is-thinking .imposto-mascot-body{animation:contia-think 4s ease-in-out infinite}.contia-mascot.is-thinking .contia-gaze{animation:contia-look 4s ease-in-out infinite}.contia-mascot.is-responding .imposto-mascot-body{animation:contia-float 4s ease-in-out infinite}.contia-mascot.is-responding .contia-smile{animation:contia-talk 1.2s ease-in-out infinite;transform-origin:103px 150px}.contia-mascot.is-success .imposto-mascot-body{animation:contia-nod .7s cubic-bezier(.22,1,.36,1) both}.contia-mascot.is-success .contia-smile{opacity:0}.contia-mascot.is-success .contia-happy-smile{opacity:1}.contia-mascot.is-success .imposto-mascot-glow{background:radial-gradient(ellipse,#8ed9bd30,transparent 72%)}.contia-mascot.is-error .imposto-mascot-body{animation:none;transform:rotate(-3deg)}.contia-mascot.compact{width:44px;height:48px}.contia-mascot.compact .imposto-mascot-body{animation:none}.contia-mascot.compact .imposto-mascot-glow{display:none}.contia-mascot.compact .contia-character{filter:none}
+@keyframes contia-blink{0%,43%,47%,100%{transform:scaleY(1)}45%{transform:scaleY(.08)}}
+@keyframes contia-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes contia-think{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-3px) rotate(2deg)}}
+@keyframes contia-look{0%,100%{transform:translate(0,0)}35%,65%{transform:translate(2px,-2px)}}
+@keyframes contia-talk{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.65)}}
+@keyframes contia-nod{0%{transform:translateY(-2px) rotate(-2deg)}45%{transform:translateY(3px) rotate(2deg)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.contia-mascot .imposto-mascot-body,.contia-eye,.contia-gaze,.contia-smile{animation:none!important;transform:none!important}.contia-mascot .imposto-mascot-glow{transition:none}}
+
+/* Props crossfade with the current phrase or real request stage. */
+.contia-prop{opacity:0;pointer-events:none;transform:translateY(7px) scale(.94);transition:opacity .4s ease,transform .5s cubic-bezier(.22,1,.36,1)}
+.activity-organizing .contia-organizing,.activity-writing .contia-writing,.activity-searching .contia-searching{opacity:1;transform:none}
+.activity-organizing .contia-sheet-back{animation:contia-stack-back 3.8s ease-in-out infinite;transform-origin:160px 178px;transform-box:view-box}
+.activity-organizing .contia-sheet-middle{animation:contia-stack-middle 3.8s ease-in-out infinite;transform-origin:160px 178px;transform-box:view-box}
+.activity-writing .contia-pencil-motion{animation:contia-write 2.8s ease-in-out infinite}
+.contia-written-line{stroke-dasharray:32;stroke-dashoffset:32}
+.activity-writing .line-one{animation:contia-ink-one 2.8s linear infinite}
+.activity-writing .line-two{animation:contia-ink-two 2.8s linear infinite}
+.contia-mascot.activity-writing .contia-gaze{animation:contia-look-paper 3.4s ease-in-out infinite}
+.activity-searching .contia-loupe-motion{animation:contia-inspect 4.2s ease-in-out infinite;transform-origin:156px 174px;transform-box:view-box}
+.contia-mascot.activity-searching .contia-gaze{animation:contia-track-loupe 4.2s ease-in-out infinite}
+.activity-organizing .contia-gaze{transform:translate(1px,2px)}
+@keyframes contia-stack-back{0%,100%{transform:translate(0,0) rotate(0)}35%,60%{transform:translate(3px,-4px) rotate(4deg)}}
+@keyframes contia-stack-middle{0%,100%{transform:translate(0,0)}40%,65%{transform:translate(-3px,-2px)}}
+@keyframes contia-write{0%,100%{transform:translate(-8px,0) rotate(-3deg)}12%{transform:translate(-3px,1px) rotate(1deg)}25%{transform:translate(2px,-1px) rotate(-2deg)}40%{transform:translate(8px,0) rotate(1deg)}48%{transform:translate(-8px,10px) rotate(-3deg)}62%{transform:translate(-2px,11px) rotate(1deg)}78%{transform:translate(5px,10px) rotate(-2deg)}90%{transform:translate(5px,10px) rotate(0)}}
+@keyframes contia-ink-one{0%{stroke-dashoffset:32;opacity:1}40%,88%{stroke-dashoffset:0;opacity:1}98%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes contia-ink-two{0%,46%{stroke-dashoffset:32;opacity:1}80%,88%{stroke-dashoffset:0;opacity:1}98%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes contia-look-paper{0%,100%{transform:translate(1px,1px)}35%,75%{transform:translate(3px,4px)}}
+@keyframes contia-inspect{0%,100%{transform:translate(0,0) rotate(-3deg)}35%{transform:translate(-5px,-5px) rotate(1deg)}70%{transform:translate(3px,-2px) rotate(4deg)}}
+@keyframes contia-track-loupe{0%,100%{transform:translate(2px,2px)}35%{transform:translate(1px,-1px)}70%{transform:translate(3px,1px)}}
+@media(prefers-reduced-motion:reduce){.contia-prop,.contia-prop *, .contia-gaze{animation:none!important;transition:none!important}.contia-written-line{stroke-dashoffset:0}.contia-prop{transform:none!important}}
