@@ -1,0 +1,88 @@
+{
+  "versao": 1,
+  "empresas": "todas",
+  "exigir_usuario_leitura": false,
+  "schemas": [
+    "wfiscal",
+    "wcont",
+    "wphd"
+  ],
+  "prefixos_empresa": {
+    "wfiscal": [
+      "m",
+      "is",
+      "cl",
+      "di",
+      "cd",
+      "iv"
+    ],
+    "wcont": [
+      "mv",
+      "sd",
+      "cc",
+      "sc"
+    ]
+  },
+  "tabelas": {
+    "wphd.empresa": {
+      "empresa_coluna": "cdempresa"
+    },
+    "wfiscal.isstomador": {
+      "empresa_coluna": "idempresa"
+    },
+    "wcont.empcont": {
+      "empresa_coluna": "idempresa"
+    },
+    "wcont.contas": {
+      "plano_coluna": "idplanodecontas"
+    },
+    "wcont.pcont": {
+      "plano_coluna": "idplanodecontas"
+    },
+    "wfiscal.fornec": {
+      "participantes_entrada": true
+    },
+    "wfiscal.item_detalhe": {
+      "empresa_coluna": "empresa_cdempresa"
+    },
+    "wfiscal.item_movimento_reforma_tributaria": {
+      "empresa_coluna": "empresa_cdempresa"
+    },
+    "wfiscal.produto_reforma_tributaria": {
+      "empresa_coluna": "empresa_cdempresa"
+    }
+  },
+  "relacionamentos_documentados": [
+    {
+      "origem": "wfiscal.di{empresa}",
+      "coluna": "idnota",
+      "destino": "wfiscal.m{empresa}",
+      "coluna_destino": "cdnota",
+      "tipo": "Vínculo de leiaute, não FK",
+      "validacao": "Estrutura e um item da NF 901/empresa 42 conferidos em 02/12/2026. Não prova integridade de toda a base."
+    },
+    {
+      "origem": "wfiscal.item_detalhe",
+      "coluna": "di_iddipi",
+      "destino": "wfiscal.di{empresa}",
+      "coluna_destino": "iddipi",
+      "tipo": "Vínculo inferido por metadados; validar correspondência e empresa antes de agregar"
+    },
+    {
+      "origem": "wfiscal.item_movimento_reforma_tributaria",
+      "coluna": "di_iddipi",
+      "destino": "wfiscal.di{empresa}",
+      "coluna_destino": "iddipi",
+      "tipo": "Vínculo inferido por metadados; validar correspondência e empresa antes de agregar"
+    }
+  ],
+  "limites": {
+    "pagina": 1000,
+    "resposta_bytes": 1000000,
+    "exportacao_bytes": 25000000,
+    "exportacao_linhas": 500000,
+    "exportacao_segundos": 90,
+    "expira_segundos": 1800,
+    "concorrencia": 2
+  }
+}
