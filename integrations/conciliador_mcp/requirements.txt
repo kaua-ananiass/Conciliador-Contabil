@@ -1,0 +1,7 @@
+mcp[cli]>=1.12,<2
+psycopg2-binary>=2.9,<3
+pywin32>=310; sys_platform == 'win32'
+pystray==0.19.5
+Pillow>=12,<14
+sqlglot==30.37.0
+pyarrow>=20,<24
