@@ -1,0 +1,19 @@
+.imposto-history-toggle{position:fixed;left:18px;z-index:15;display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:1px solid transparent;border-radius:10px;color:var(--muted);background:transparent;cursor:pointer;transition:color .2s,background .2s,border-color .2s}.imposto-history-toggle:hover,.imposto-history-toggle:focus-visible{background:var(--surface);color:var(--accent-soft);border-color:var(--line)}.imposto-history-toggle[data-open=true]{visibility:hidden;pointer-events:none}
+.imposto-history-backdrop{position:fixed;inset:0;z-index:16;background:transparent}
+.imposto-history-dock{position:fixed;left:0;bottom:0;z-index:17;width:272px;max-width:calc(100vw - 36px);background:var(--bg);border-right:1px solid var(--line);box-shadow:14px 0 40px #00000012;overflow:hidden}
+.imposto-history-dock .imposto-sidebar{height:100%;width:100%;padding:24px 16px 18px;border:0;background:none;display:flex;flex-direction:column;min-height:0}
+.imposto-history-dock .imposto-sidebar>header{margin-bottom:22px;padding:0 5px}
+.imposto-history-dock .imposto-sidebar>header strong{font-size:11px;letter-spacing:.1px;color:var(--muted)}
+.imposto-history-dock .imposto-sidebar>header button{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0}
+.imposto-history-dock .imposto-sidebar button.imposto-new-chat{background:color-mix(in srgb,var(--accent) 4%,transparent);border-color:color-mix(in srgb,var(--accent) 16%,transparent);font-size:11px;padding:11px 12px;min-height:39px}
+.imposto-history-dock .imposto-chat-search{margin:18px 5px 16px}
+.imposto-history-dock .imposto-chat-row{border-radius:10px;padding:10px;margin-bottom:6px}
+.imposto-history-dock .imposto-chat-row.active{background:color-mix(in srgb,var(--accent) 4%,transparent);border-color:color-mix(in srgb,var(--accent) 15%,transparent)}
+.imposto-history-dock .imposto-chat-row-actions{opacity:.5;transition:opacity .2s}.imposto-history-dock .imposto-chat-row:hover .imposto-chat-row-actions,.imposto-history-dock .imposto-chat-row:focus-within .imposto-chat-row-actions{opacity:1}
+.imposto-history-dock .imposto-sidebar>footer{padding:16px 5px 0;border-top:1px solid var(--line);font-size:8px;line-height:1.8;color:var(--muted)}
+.imposto-minimal .imposto-workspace{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1100px){.imposto-history-backdrop{background:#03081466;backdrop-filter:blur(2px)}}
+@media(max-width:760px){.imposto-history-toggle{left:12px}.imposto-history-dock{width:260px}}
+@media(prefers-reduced-motion:reduce){.imposto-history-toggle,.imposto-chat-row-actions{transition:none}}
+
+body:has(.imposto-stage[data-working=true]) .imposto-history-toggle{opacity:0;visibility:hidden;pointer-events:none}
