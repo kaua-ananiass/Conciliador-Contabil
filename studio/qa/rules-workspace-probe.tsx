@@ -1,0 +1,3 @@
+import React from 'react';import {createRoot} from 'react-dom/client';import RulesWorkspace from '../src/RulesWorkspace';import '../src/style.css';import '../src/payment-workspace.css';import '../src/aden-theme.css';import '../src/neon-theme.css';
+const accounts=['81','131'].map(code=>({code,description:code==='81'?'Fornecedores':'Banco do Brasil',active:true,verified:true,kind:'analitica'}));
+createRoot(document.getElementById('root')!).render(<div className="app"><header className="topbar">Conciliador</header><main className="page"><RulesWorkspace company={{id:1,name:'Empresa',external_code:'101',tax_id:''}} plan={1} accounts={accounts} connections={{}}/></main></div>);
