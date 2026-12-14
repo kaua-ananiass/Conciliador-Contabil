@@ -4,11 +4,13 @@ from .domain import normalize, parse_date
 from . import guia
 
 TOOLS = {
+    'consultar_configuracoes': {'tipo', 'pesquisa', 'pagina'},
     'consultar_notas': {'numero', 'fornecedor', 'inicio', 'fim', 'tipo', 'pagina'},
     'consultar_fornecedores': {'nome'},
     'consultar_regras': {'fornecedor', 'conta_pagadora'},
     'consultar_contas': {'pesquisa'},
     'consultar_historico': {'fornecedor', 'documento', 'inicio', 'fim', 'origem', 'pagina'},
+    'consultar_pagamentos': {'id','competencia','planilha','conta_pagadora','fornecedor','documento','conta','lado','pagina'},
 }
 
 def query(s, p, c, plan, company):
@@ -18,13 +20,18 @@ def query(s, p, c, plan, company):
     if name not in TOOLS or not isinstance(args, dict) or set(args) - TOOLS[name]:
         raise ValueError('Consulta do assistente não permitida.')
     for key, value in args.items():
-        if key == 'pagina':
+        if key == 'id':
+            if value is not None and (type(value) is not int or value<=0):raise ValueError('ID de pagamento inválido.')
+        elif key == 'pagina':
             if value is not None and (type(value) is not int or not 0 <= value <= 1000):
                 raise ValueError('Página inválida.')
         elif value is not None and (not isinstance(value, str) or len(value) > 150):
             raise ValueError('Filtro inválido ou muito extenso.')
     val = lambda key: str(args.get(key) or '').strip()
     base = dict(company_id=c, company_code=company.external_code, plan=plan, read_only=True)
+    if name == 'consultar_configuracoes':
+        from .guia_configuration import catalog
+        return {**base, **catalog(s,c,plan,args)}
     def connection(kind):
         supplied = (p.get('connections') or {}).get(kind) or {}
         password = supplied.get('password')
@@ -39,6 +46,33 @@ def query(s, p, c, plan, company):
         begin, finish = fiscal.fiscal_period(start, end)
         if (finish-begin).days > 366: raise ValueError('Consulte até um ano por vez; continue por períodos.')
         return begin.isoformat(), finish.isoformat()
+    if name=='consultar_pagamentos':
+        import json
+        from .desktop_api import get_payment
+        from .domain import validate_period
+        if val('competencia'):validate_period(val('competencia'))
+        if val('lado') and val('lado') not in ('debit','credit'):raise ValueError('Lado da partida inválido.')
+        if not any(args.get(key) for key in ('id','competencia','planilha','conta_pagadora','fornecedor','documento','conta')):raise ValueError('Informe pelo menos um filtro para localizar pagamentos existentes.')
+        books={book.id:book for book in s.workbooks(c,plan)};matches=[];unavailable=[];seen=set()
+        for entry in s.entries(c):
+            if entry.plan_id!=plan:continue
+            metadata=json.loads(entry.formulas_json or '{}')
+            if metadata.get('payment_v1') and not metadata.get('payment_root'):continue
+            if not metadata.get('payment_v1') and metadata.get('split_role') in ('principal','charge'):continue
+            if args.get('id') and entry.id!=args['id']:continue
+            if val('competencia') and entry.period!=val('competencia'):continue
+            if val('planilha') and normalize(books.get(entry.workbook_id).name if books.get(entry.workbook_id) else '')!=normalize(val('planilha')):continue
+            if val('conta_pagadora') and normalize(entry.bank_name)!=normalize(val('conta_pagadora')):continue
+            if val('fornecedor') and not all(term in normalize(entry.supplier_name) for term in normalize(val('fornecedor')).split()):continue
+            try:payment=get_payment(s,dict(company=c,plan=plan,id=entry.id))
+            except ValueError as error:unavailable.append(dict(id=entry.id,reason=str(error)));continue
+            if payment['id'] in seen:continue
+            seen.add(payment['id'])
+            if val('documento') and normalize(payment['form']['document'])!=normalize(val('documento')):continue
+            if val('conta') and not any(part['code']==val('conta') and (not val('lado') or part['side']==val('lado')) for part in payment['parts']):continue
+            matches.append({**payment,'period':entry.period,'workbook_name':books[entry.workbook_id].name if entry.workbook_id in books else ''})
+        page=args.get('pagina') or 0
+        return {**base,'source':'Pagamentos locais existentes, inclusive múltiplos e grupos antigos','payments':matches[page*100:(page+1)*100],'total':len(matches),'has_more':len(matches)>(page+1)*100,'unavailable':unavailable[:30],'instruction':'Use os IDs retornados em uma proposta payment_update. A consulta não alterou pagamentos.'}
     if name == 'consultar_notas':
         kind = val('tipo') or 'incoming'
         if kind not in ('incoming','outgoing','all'): raise ValueError('Tipo de nota inválido.')
