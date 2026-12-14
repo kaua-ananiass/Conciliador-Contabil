@@ -57,8 +57,8 @@ export default function RulesWorkspace({company,plan,accounts,connections}:Props
     </div>
     {pageCount>1&&<nav className="rules-pagination" aria-label="Páginas de regras"><button className="secondary" disabled={turningPage||currentPage===0} onClick={()=>changeRulePage(currentPage-1)}>Anterior</button><span>{currentPage+1} / {pageCount}</span><button className="secondary" disabled={turningPage||currentPage===pageCount-1} onClick={()=>changeRulePage(currentPage+1)}>Próxima</button></nav>}
    </section>
-   <section className="rules-contia" aria-label="Contia para regras"><header><Bot size={17}/><div><strong>Crie com a Contia</strong><small>Descreva a condição e o que preencher.</small></div></header><p className="rules-example">“Para o fornecedor Fornecedor Exemplo, preencher débito 81 e crédito 131.”</p>
-    <Contia company={company} plan={plan} connections={connections} rulesMode onApplied={async()=>{await load();setNotice('Regra adicionada pela Contia.');}} onViewPayment={()=>{}}/>
+   <section className="rules-contia" aria-label="Contia para regras"><header><Bot size={17}/><div><strong>Configure com a Contia</strong><small>Crie, edite ou pause suas regras pelo chat.</small></div></header><p className="rules-example">“Altere o crédito da regra Empresa Beta para 786.”</p>
+    <Contia company={company} plan={plan} connections={connections} rulesMode onApplied={async(result)=>{await load();setNotice(result.kind==='rule_delete'?'Regra excluída pela Contia.':result.kind==='rule_update'?'Regra atualizada pela Contia.':'Regra adicionada pela Contia.');}} onViewPayment={()=>{}}/>
    </section>
   </div>
   {editor&&<RuleEditor key={editor==='new'?'new':editor.id} accounts={available} data={data} setData={setData} editing={editor!=='new'} busy={busy} error={error} onClose={()=>{if(!busy)setEditor(null);}} onSave={()=>void work(async()=>{await api('guia_rule_save',{...scope,id:editor==='new'?undefined:editor.id,data});await load();setEditor(null);setNotice('Regra salva.');})}/>}
