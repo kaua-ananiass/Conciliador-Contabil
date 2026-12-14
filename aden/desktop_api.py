@@ -1,4 +1,4 @@
-"""Tauri JSON bridge. No UI, SQL supplied by callers, or persisted credentials."""
+"""Tauri JSON bridge. Credentials are session-only unless opted into Windows protection."""
 import argparse,json,sys,uuid
 from contextlib import nullcontext
 from datetime import date,datetime
@@ -16,6 +16,19 @@ def plain(value):
     if isinstance(value,(list,tuple)):return [plain(x) for x in value]
     if hasattr(value,'__table__'):return {c.name:plain(getattr(value,c.name)) for c in value.__table__.columns}
     return value
+
+
+def fiscal_note_snapshots(notes):
+    if not isinstance(notes,list) or len(notes)>1000:raise ValueError('A seleção de notas é inválida.')
+    fields=('record_key','id','number','series','supplier','supplier_tax_id','amount_cents','issue_date','reference_date','cancelled','source','source_table','fiscal_company_code','number_range')
+    result=[];seen=set()
+    for note in notes:
+        if not isinstance(note,dict) or not str(note.get('number') or '').strip():raise ValueError('Uma nota selecionada está sem número.')
+        if str(note.get('cancelled','')).upper() in ('S','TRUE','1'):raise ValueError('Uma nota cancelada não pode compor o pagamento.')
+        key=str(note.get('record_key') or f"{note.get('source_table',note.get('source',''))}:{note.get('id') or note['number']}:{note.get('series','')}")
+        if key in seen:raise ValueError('A mesma nota não pode ser selecionada duas vezes.')
+        seen.add(key);result.append({field:plain(note[field]) for field in fields if field in note})
+    return result
 
 
 def scope(s,p):
@@ -49,7 +62,7 @@ def get_payment(s,p):
     c,plan,_=scope(s,p);e,rows=payment_rows(s,c,p['id'])
     if e.plan_id!=plan:raise ValueError('Pagamento de outro plano.')
     meta=json.loads(e.formulas_json or '{}');parts=[]
-    if meta.get('intercompany_source'):
+    if meta.get('intercompany_source') and p.get('_preview') is not True:
         raise ValueError('Esta é uma contrapartida vinculada. Edite ou exclua o pagamento na empresa de origem para atualizar os dois lados.')
     for row in rows:
         rm=json.loads(row.formulas_json or '{}')
@@ -57,7 +70,15 @@ def get_payment(s,p):
             code=getattr(row,side)
             if code:parts.append(dict(code=code,side=side,amount=br_money(row.amount_cents),name=rm.get('payment_name',rm.get('split_name','') if rm.get('split_role')=='charge' else ''),document=rm.get('payment_part_document',row.document),id=row.id))
     total=meta.get('payment_total_cents',e.amount_cents or 0)
-    return dict(id=e.id,workbook=e.workbook_id,revision=e.revision,revisions={x.id:x.revision for x in rows},intercompany=meta.get('intercompany'),editable=bool(meta.get('payment_v1') or len(rows)==1 and not e.group_id),form=dict(payment_date=plain(e.payment_date) or '',supplier_name=e.supplier_name,document=meta.get('payment_document',e.document),description=meta.get('payment_description',e.description),bank_name=e.bank_name,amount=br_money(total),reviewed=e.reviewed,internal_comment=e.internal_comment or ''),parts=parts)
+    legacy=bool(not meta.get('payment_v1') and meta.get('split_role')=='total'
+        and meta.get('split_kind','interest') in ('interest','multiple')
+        and all(row.plan_id==plan and row.workbook_id==e.workbook_id and row.period==e.period and row.group_id==e.group_id for row in rows)
+        and all(sum(row.amount_cents or 0 for row in rows if getattr(row,side))==total for side in ('debit','credit'))
+        and total>0)
+    if e.installment_id and not meta.get('installment'):
+        from .studio_installments import linked_metadata
+        meta['installment']=linked_metadata(s,e)
+    return dict(id=e.id,workbook=e.workbook_id,revision=e.revision,revisions={x.id:x.revision for x in rows},intercompany=meta.get('intercompany'),installment=meta.get('installment'),fiscal_notes=meta.get('fiscal_notes',[]),legacy_group=legacy,editable=bool(meta.get('payment_v1') or legacy or len(rows)==1 and not e.group_id),form=dict(payment_date=plain(e.payment_date) or '',supplier_name=e.supplier_name,document=meta.get('payment_document',e.document),description=meta.get('payment_description',e.description),bank_name=e.bank_name,amount=br_money(total),reviewed=e.reviewed,internal_comment=e.internal_comment or ''),parts=parts)
 
 
 def save_payment(s,p,_session=None):
@@ -83,6 +104,7 @@ def save_payment(s,p,_session=None):
         loaded=get_payment(s,p)
         identifier=loaded['id']
         if not loaded['editable']:raise ValueError('Este grupo antigo deve ser editado na versão anterior para preservar seus vínculos.')
+    notes=fiscal_note_snapshots(p.get('fiscal_notes',loaded.get('fiscal_notes',[]) if identifier else []))
     with (nullcontext(_session) if _session is not None else s.db.Session.begin()) as session:
         if _session is None:session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         if not identifier:
@@ -100,13 +122,17 @@ def save_payment(s,p,_session=None):
             group=existing.group_id or group
         values={k:form.get(k,'') for k in ('payment_date','supplier_name','document','description','bank_name')}
         values.update(period=p['period'],workbook_id=int(p['workbook']),group_id=group,reviewed=form.get('reviewed') is True,history_auto=True)
+        from .studio_installments import bind
+        installment=bind(s,session,c,plan,p.get('installment'),total,form)
         ids=[]
         for i,part in enumerate(prepared):
             description=' - '.join(x for x in (values['description'],part['name']) if x)
-            record=dict(values,document=part['document'] or values['document'],description=description,amount=br_money(part['amount']),debit=part['code'] if part['side']=='debit' else '',credit=part['code'] if part['side']=='credit' else '')
+            record=dict(values,document=part['document'] or values['document'],description=description,amount=br_money(part['amount']),debit=part['code'] if part['side']=='debit' else '',credit=part['code'] if part['side']=='credit' else '',installment_id=installment['id'] if installment and i==0 else None)
             entry_id=s.save_entry(c,plan,record,old[i].id if i<len(old) else None,reason='Pagamento no Aden Studio',_session=session)
             row=s._scope(session,Entry,c,entry_id);meta=json.loads(row.formulas_json or '{}');meta.update(payment_v1=True,payment_root=i==0,payment_total_cents=total,payment_request_id=request_id,payment_name=part['name'],payment_part_document=part['document'],payment_document=values['document'],payment_description=values['description'])
-            meta.pop('intercompany_link',None);meta['intercompany']=relation
+            legacy_fields={key:meta.pop(key) for key in tuple(meta) if key.startswith('split_')}
+            if legacy_fields:meta['legacy_split']=legacy_fields
+            meta.pop('intercompany_link',None);meta['intercompany']=relation;meta['installment']=installment;meta['fiscal_notes']=notes if i==0 else []
             row.formulas_json=json.dumps(meta,ensure_ascii=False);row.internal_comment=str(form.get('internal_comment','')).strip();ids.append(entry_id)
         for row in old[len(prepared):]:s._audit(session,row,'__deleted__',False,True,'Remover partida do pagamento');row.deleted=True;row.revision+=1
         intercompany.retire(s,session,old_peers)
@@ -120,7 +146,23 @@ def save_payment(s,p,_session=None):
 def dispatch(s,request):
     action=request.get('action');p=request.get('payload') or {}
     if action=='bootstrap':
-        return dict(companies=plain(s.companies()),profiles={k:profile(s.db,k) for k in ('fiscal','contabil')},version='0.3.0')
+        from . import database_credentials
+        return dict(companies=plain(s.companies()),profiles={k:profile(s.db,k) for k in ('fiscal','contabil')},auto_login={k:database_credentials.enabled(s.db.directory,k) for k in ('fiscal','contabil')},version='0.3.0')
+    if action in ('connection_remember','connection_restore'):
+        from . import database_credentials,alterdata
+        kind=p.get('kind')
+        if kind not in database_credentials.KINDS:raise ValueError('Conexão de banco inválida.')
+        if action=='connection_restore':return database_credentials.restore(s.db.directory,kind,profile(s.db,kind))
+        if p.get('enabled') is not True:
+            database_credentials.forget(s.db.directory,kind)
+            return dict(enabled=False)
+        settings={k:v for k,v in (p.get('settings') or profile(s.db,kind)).items() if k in database_credentials.FIELDS}
+        password=str(p.get('password') or '')
+        if not password:raise ValueError('Informe a senha antes de ativar o login automático.')
+        alterdata.diagnose(settings,password)
+        database_credentials.save(s.db.directory,kind,settings,password)
+        alterdata.save_profile(s.db.directory/('fiscal_conexao.json' if kind=='fiscal' else 'alterdata_conexao.json'),settings)
+        return dict(enabled=True,connected=True)
     if action=='create_company':return dict(id=s.create_company(p.get('name',''),p.get('tax_id',''),seed_rules=False))
     if action in ('lumen_status','lumen_sync','lumen_save_config','lumen_import_config','lumen_link'):
         from . import lumen,lumen_credentials
@@ -146,6 +188,15 @@ def dispatch(s,request):
         from . import guia
         return guia.dispatch(s,action,p,c,plan,company)
     if action=='context':return dict(workbooks=plain(s.workbooks(c,plan)),accounts=plain(s.account_search(c,plan)),banks=plain(s.banks(c,plan)),history_status=plain(s.alterdata_history_status(c,plan)))
+    if action=='installment_preview':
+        from .studio_installments import preview
+        return preview(p)
+    if action=='installment_catalog':
+        from .studio_installments import catalog
+        return catalog(s,c,plan,str(p.get('document') or ''),p.get('entry_id'),str(p.get('supplier') or ''),p.get('installment_id'))
+    if action=='installment_history':
+        from .installment_history import history
+        return history(s,c,plan,p.get('search',''),p.get('page',0))
     if action=='plans':return plain(s.plans(c))
     if action=='create_workbook':return dict(id=s.create_workbook(c,plan,p.get('name',''),p.get('period','')))
     if action=='list':
@@ -160,9 +211,13 @@ def dispatch(s,request):
             meta=json.loads(e.formulas_json or '{}')
             if meta.get('payment_v1') and not meta.get('payment_root'):continue
             if meta.get('split_role') and meta.get('split_role')!='total':continue
-            result.append({**plain(e),'amount_cents':meta.get('payment_total_cents',e.amount_cents),'description':meta.get('payment_description',e.description)})
+            if e.installment_id and not meta.get('installment'):
+                from .studio_installments import linked_metadata
+                meta['installment']=linked_metadata(s,e)
+            result.append({**plain(e),'amount_cents':meta.get('payment_total_cents',e.amount_cents),'description':meta.get('payment_description',e.description),'installment':meta.get('installment')})
         return dict(rows=result,raw_count=len(rows))
     if action=='payment':return get_payment(s,p)
+    if action=='payment_preview':return get_payment(s,{**p,'_preview':True})
     if action=='save_payment':return save_payment(s,p)
     if action=='identify_payment_bank':
         from .intercompany import identify
@@ -204,9 +259,11 @@ def dispatch(s,request):
         from . import alterdata,fiscal
         kind='fiscal' if action in ('fiscal','fiscal_suppliers') else p.get('kind','contabil')
         settings={k:v for k,v in (p.get('settings') or profile(s.db,kind)).items() if k in ('host','port','dbname','user','sslmode')};password=str(p.get('password',''))
-        if not password:raise ValueError('Informe a senha da conexão. Ela permanece somente na sessão.')
+        if not password:raise ValueError('Informe a senha da conexão.')
         if action=='connection_test':
             result=alterdata.diagnose(settings,password);alterdata.save_profile(s.db.directory/('fiscal_conexao.json' if kind=='fiscal' else 'alterdata_conexao.json'),settings)
+            from . import database_credentials
+            if database_credentials.enabled(s.db.directory,kind):database_credentials.save(s.db.directory,kind,settings,password)
             return dict(database=result['database'],read_only=result['read_only'])
         if action in ('sync_accounts','ensure_company_plan'):
             existing=s.account_search(c,plan)
@@ -218,7 +275,7 @@ def dispatch(s,request):
         if action=='sync_history':
             bundle=alterdata.read_company_history(settings,password,company.external_code,p['start'],p['end']);return plain(s.sync_alterdata_history(c,plan,bundle))
         if action=='fiscal_suppliers':return plain(fiscal.fiscal_supplier_catalog(settings,password,company.external_code,company.tax_id))
-        return plain(fiscal.find_fiscal_notes(settings,password,company.external_code,p.get('document',''),company.tax_id,supplier_name=p.get('supplier_name'),offset=p.get('offset',0),document_prefix=p.get('document_prefix') is True))
+        return plain(fiscal.find_fiscal_notes(settings,password,company.external_code,p.get('document',''),company.tax_id,supplier_name=p.get('supplier_name'),offset=p.get('offset',0),document_prefix=p.get('document_prefix') is True,sort=p.get('sort','default')))
     raise ValueError('Ação indisponível nesta versão.')
 
 

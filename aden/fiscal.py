@@ -58,10 +58,17 @@ def fiscal_period(start='',end=''):
     return begin,finish
 
 
-def find_fiscal_notes(settings,password,company_code,document='',tax_id='',connect=None,*,supplier_name=None,offset=0,document_prefix=False,direction='all',date_start='',date_end=''):
+def find_fiscal_notes(settings,password,company_code,document='',tax_id='',connect=None,*,supplier_name=None,offset=0,document_prefix=False,direction='all',date_start='',date_end='',sort='default'):
     """Pesquisa as fontes fiscais da empresa com paginação de 100 registros."""
     from psycopg2 import sql
     from .fiscal_sources import fiscal_union,FIELDS
+    orders = {
+        'date_asc': 'COALESCE(issue_date,reference_date) ASC NULLS LAST,source_table,id',
+        'date_desc': 'COALESCE(issue_date,reference_date) DESC NULLS LAST,source_table,id',
+        'amount_asc': 'amount ASC NULLS LAST,reference_date DESC NULLS LAST,source_table,id',
+        'amount_desc': 'amount DESC NULLS LAST,reference_date DESC NULLS LAST,source_table,id',
+    }
+    if not isinstance(sort,str) or sort not in ('default',*orders):raise ValueError('Ordenação fiscal inválida.')
     company=str(company_code or '').strip()
     if direction not in ('all','incoming','outgoing'):raise ValueError('Tipo de nota inválido.')
     if not re.fullmatch(r'[0-9]{1,5}',company) or not 1<=int(company)<=99999:raise ValueError('Vincule a empresa atual ao código do Alterdata antes de consultar o fiscal.')
@@ -108,7 +115,9 @@ def find_fiscal_notes(settings,password,company_code,document='',tax_id='',conne
             if period_start:
                 condition=sql.SQL('({}) AND ({})').format(condition,period)
                 params+=period_params
-            cursor.execute(prefix+sql.SQL('SELECT fiscal.*,COUNT(*) OVER() AS total_count FROM fiscal WHERE ({}) ORDER BY {} reference_date DESC NULLS LAST,source_table,id OFFSET %s LIMIT 101').format(condition,ranking),[*scope,*params,*([ids] if terms and matched_suppliers else []),offset]);rows=cursor.fetchall()
+            ordering = ranking+sql.SQL('reference_date DESC NULLS LAST,source_table,id') if sort=='default' else sql.SQL(orders[sort])
+            rank_params = [ids] if sort=='default' and terms and matched_suppliers else []
+            cursor.execute(prefix+sql.SQL('SELECT fiscal.*,COUNT(*) OVER() AS total_count FROM fiscal WHERE ({}) ORDER BY {} OFFSET %s LIMIT 101').format(condition,ordering),[*scope,*params,*rank_params,offset]);rows=cursor.fetchall()
             total_count=int(rows[0][-1]) if rows else 0
             if not rows and offset:
                 cursor.execute(prefix+sql.SQL('SELECT COUNT(*) FROM fiscal WHERE ({})').format(condition),[*scope,*params])
@@ -122,7 +131,7 @@ def find_fiscal_notes(settings,password,company_code,document='',tax_id='',conne
             note['supplier']=str(raw['supplier'] or 'Participante sem cadastro correspondente')
             for field in ('reference_date','issue_date','payment_date'):note[field]=parse_date(raw[field])
             for field in ('amount','net','iss','pis','cofins','csll','irrf','inss'):note[field+'_cents']=money(raw[field])
-            note['record_key']=note['source_table']+':'+note['id'];end=note['number_end'];start=note['number']
+            note['record_key']=note['source_table']+':'+note['id'];note['fiscal_company_code']=str(code);end=note['number_end'];start=note['number']
             note['number_range']=bool(re.fullmatch(r'[0-9]{1,30}',start) and re.fullmatch(r'[0-9]{1,30}',end) and int(end)>int(start))
             match=matches_by_code.get(raw['party_key'])
             if match:note['name_match']=match['kind']
