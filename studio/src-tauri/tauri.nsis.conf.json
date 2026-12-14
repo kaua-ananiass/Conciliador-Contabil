@@ -1,0 +1,27 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Aden Contabilidade",
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../dist/nsis-backend/AdenBackend/": "backend/"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "PortugueseBR"
+        ],
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}
