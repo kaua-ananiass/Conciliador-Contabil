@@ -44,6 +44,7 @@ import PaymentWindow from "./PaymentWindow";
 import {WorksWheel} from "./components/ui/works-wheel";
 import OverviewCards from "./OverviewCards";
 import Contia from "./Guia";
+import ContiaWelcome from "./components/ContiaWelcome";
 import RulesWorkspace from "./RulesWorkspace";
 import CompanySwitcher from "./CompanySwitcher";
 import DateRangeField from "./DateRangeField";
@@ -198,6 +199,7 @@ function App() {
   const [planLoading,setPlanLoading]=useState(false);
   const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
   useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
+  const [welcomeRevealed,setWelcomeRevealed]=useState(false);
   const [paymentStep,setPaymentStep]=useState(0);
   const [relation, setRelation] = useState<Relation | null>(null);
   const bankResolution=useRef({bank:'',credit:''}),ruleResolution=useRef({bank:''});
@@ -819,7 +821,8 @@ function App() {
       .includes(filter.toLowerCase()),
   );
   return (
-    <div className="app">
+    <div className="app" data-welcome={welcomeRevealed?"revealed":"waiting"}>
+      <ContiaWelcome ready={!loading&&!lumenStarting} onReveal={()=>setWelcomeRevealed(true)}/>
       <header className="topbar">
         <a
           className="brand"
