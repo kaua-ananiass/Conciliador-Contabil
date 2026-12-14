@@ -1,0 +1,50 @@
+import {chromium} from '@playwright/test';
+import {createServer} from 'vite';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('.',import.meta.url));
+const server=await createServer({root,server:{host:'127.0.0.1',port:0,strictPort:false}});await server.listen();
+const browser=await chromium.launch({channel:'chrome',headless:true});let saved;
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.emulateMedia({reducedMotion:'reduce'});
+ const settings={host:'fixture.invalid',port:5432,dbname:'fixture',user:'fixture',sslmode:'prefer'};
+ const note=(number,amount,cancelled='N')=>({record_key:'source:'+number,number,supplier:'AMERICAM TRANSPORTES',source:'Entrada',amount_cents:amount,cancelled});
+ const first=note('186504',79800),second=note('186505',133000),cancelled=note('186506',10000,'S');
+ await page.exposeFunction('__multiFiscalInvoke',async({action,payload:p})=>{
+  if(action==='bootstrap')return {companies:[{id:1,name:'Empresa de teste',external_code:'292'}],profiles:{fiscal:settings,contabil:settings}};
+  if(action==='lumen_status')return {configured:false,clients:[],wallet_company_ids:[],last_sync:null};
+  if(action==='plans')return [{id:1,name:'Plano'}];
+  if(action==='context')return {workbooks:[{id:1,name:'Dezembro',period:'2026-12',mode:'manual'}],accounts:['81','786'].map(code=>({code,description:'Conta '+code,active:true,verified:true,kind:'analitica'})),banks:[],history_status:{}};
+  if(action==='list')return {rows:saved?[{id:99,...saved.form,payment_date:'2026-12-10',period:'2026-12',amount_cents:212800}]:[],raw_count:saved?2:0};
+  if(['local_suppliers','guia_rules','guia_rule_values'].includes(action))return [];
+  if(action==='identify_payment_bank')return {relation:null,credit:'786'};
+  if(action==='fiscal')return {notes:p.offset?[second]:[first,cancelled],total_count:101,has_more:!p.offset};
+  if(action==='save_payment'){saved=p;return {id:99};}
+  if(action==='payment')return {id:99,editable:true,revision:1,revisions:{99:1},workbook:1,form:saved.form,parts:saved.parts,fiscal_notes:saved.fiscal_notes};
+  return {};
+ });
+ await page.addInitScript(()=>{window.__ADEN_TEST_INVOKE=r=>window.__multiFiscalInvoke(r);});
+ await page.goto(server.resolvedUrls.local[0]);await page.locator('.topbar nav').getByRole('button',{name:'Configurações',exact:true}).click();await page.locator('.connections-grid input[type=password]').nth(1).fill('fixture-only');
+ await page.locator('.topbar nav').getByRole('button',{name:'Lançamentos',exact:true}).click();await page.getByRole('button',{name:/Novo pagamento/}).first().click();
+ const payment=page.getByRole('dialog',{name:'Novo pagamento',exact:true});
+ const step=async index=>{await page.waitForFunction(i=>document.querySelector('.payment-wheel-progress>div>span')?.textContent===`ETAPA ${i+1} DE 8`,index);await page.waitForTimeout(130);};
+ const next=async index=>{await payment.getByRole('button',{name:'Continuar',exact:true}).click();await step(index);};
+ await step(0);await next(1);await next(2);await payment.getByRole('button',{name:'Pesquisar notas por fornecedor',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Pesquisar no Fiscal',exact:true}),input=modal.getByPlaceholder('Parte do nome do fornecedor'),summary=modal.getByRole('region',{name:'Notas selecionadas'});
+ await input.fill('AMERICAM');await modal.getByRole('button',{name:'Selecionar nota 186504',exact:true}).click();assert.match(await summary.textContent(),/798,00/);assert.equal(await modal.getByRole('button',{name:'Selecionar nota 186506',exact:true}).isDisabled(),true);
+ await modal.getByRole('button',{name:'Próxima',exact:true}).click();await modal.getByRole('button',{name:'Selecionar nota 186505',exact:true}).click();assert.match(await summary.textContent(),/2\.128,00/);assert.equal(await summary.locator('.fiscal-selected-note').count(),2);
+ await input.fill('AMERICA');await modal.locator('.fiscal-results tbody tr').first().waitFor();assert.match(await summary.textContent(),/2\.128,00/);
+ await summary.getByRole('button',{name:'Remover nota 186504',exact:true}).click();assert.match(await summary.textContent(),/1\.330,00/);await modal.getByRole('button',{name:'Selecionar nota 186504',exact:true}).click();assert.match(await summary.textContent(),/2\.128,00/);
+ const chips=summary.locator('.fiscal-selected-note');
+ await chips.first().dragTo(chips.last());
+ assert.match(await chips.first().textContent(),/186504/);
+ assert.match(await summary.textContent(),/2\.128,00/);
+ assert.equal(await chips.count(),2,'Dragging must not remove a note');
+ await page.screenshot({path:fileURLToPath(new URL('../audit/fiscal-multi-selection.png',import.meta.url))});
+ await modal.getByRole('button',{name:'Aplicar seleção',exact:true}).click();await step(3);assert.equal(await payment.getByPlaceholder('Número da nota ou boleto').inputValue(),'186504 / 186505');await page.waitForTimeout(400);assert.equal(await payment.locator('.document-results').count(),0);
+ await payment.getByRole('button',{name:'Pesquisar nota no Fiscal',exact:true}).click();assert.match(await summary.textContent(),/2\.128,00/);await modal.getByRole('button',{name:'Fechar',exact:true}).click();await step(3);
+ await next(4);await next(5);await payment.getByPlaceholder('Banco ou origem do pagamento').fill('Banco exemplo');await next(6);assert.equal(await payment.locator('input.money').inputValue(),'2.128,00');await next(7);assert.equal(await payment.getByLabel('Valor da partida 1',{exact:true}).inputValue(),'2.128,00');
+ await payment.getByLabel('Conta da partida 1',{exact:true}).fill('81');await page.waitForFunction(()=>document.querySelector('[aria-label="Conta da partida 2"]').value==='786');await payment.locator('button.save').click();await page.locator('[data-payment-id="99"]').waitFor();assert.equal(saved.fiscal_notes.length,2);assert.equal(saved.form.document,'186504 / 186505');assert.equal(saved.form.amount,'2.128,00');
+ await page.locator('[data-payment-id="99"] .table-link').click();const edit=page.getByRole('dialog',{name:'Editar pagamento',exact:true});await edit.locator('.classification').waitFor();await edit.getByRole('button',{name:/Número do documento/}).click();await edit.getByRole('button',{name:'Pesquisar nota no Fiscal',exact:true}).click();assert.match(await summary.textContent(),/2\.128,00/);assert.equal(await summary.locator('.fiscal-selected-note').count(),2);
+ assert.deepEqual(errors,[]);console.log('PASS multiple notes across search/pages, sum, removal, cancelled exclusion, slash-separated documents, amount, save and reopen.');
+}finally{await browser.close();await server.close();}
