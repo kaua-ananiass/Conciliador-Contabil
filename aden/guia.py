@@ -28,7 +28,12 @@ def clean_string(data,key,required=False,limit=500):
 
 def validated(s,c,plan,kind,data,ignore_rule_id=None):
     if not isinstance(data,dict):raise ValueError('Dados da proposta inválidos.')
+    from .guia_configuration import KINDS,prepare as prepare_configuration
+    if kind in KINDS:return prepare_configuration(s,c,plan,kind,data)
     catalog=accounts(s,c,plan)
+    if kind=='payment_update':
+        from .guia_payment_updates import prepare as prepare_updates
+        return prepare_updates(s,c,plan,data)
     if kind=='payment':
         if set(data)-{'payment_date','period','supplier_name','document','description','bank_name','amount','parts'}:
             raise ValueError('A proposta contém campos de pagamento não permitidos.')
@@ -67,7 +72,7 @@ def validated(s,c,plan,kind,data,ignore_rule_id=None):
                 if (not result['supplier_name'] and not rule.supplier_id or supplier and rule.supplier_id==supplier.id) and normalize(rule.contains)==normalize(result['contains']):
                     raise ValueError('Já existe uma regra para essa conta pagadora/fornecedor. Revise a regra existente antes de criar outra.')
         return result
-    raise ValueError('O Guia só pode preparar novos pagamentos e regras nesta versão.')
+    raise ValueError('A Contia pode preparar pagamentos, alterações de pagamentos existentes e regras.')
 
 
 def rules(s,c,plan):
@@ -102,8 +107,9 @@ def prepare(s,p,c,plan):
     if not isinstance(answer,dict) or not isinstance(answer.get('message'),str):raise ValueError('A resposta do Guia precisa conter uma mensagem.')
     actions=answer.get('actions',[])
     if p.get('rules_only') is True and isinstance(actions,list):
-        if any(not isinstance(action,dict) or action.get('kind')!='rule' for action in actions):
-            raise ValueError('Nesta tela a Contia pode criar somente regras de preenchimento.')
+        from .guia_configuration import RULE_KINDS
+        if any(not isinstance(action,dict) or action.get('kind') not in RULE_KINDS for action in actions):
+            raise ValueError('Nesta tela a Contia pode gerenciar somente regras de preenchimento.')
     if not isinstance(actions,list) or len(actions)>5:raise ValueError('Peça no máximo cinco propostas por vez.')
     prepared=[];errors=[]
     candidates={r['id']:r for r in rules(s,c,plan) if r['active']}
@@ -132,6 +138,8 @@ def prepare(s,p,c,plan):
     if blocked:
         # Perguntar antes da proposta; autorização vem do clique do usuário, nunca do modelo.
         message='Encontrei regras desta empresa que podem preencher as contas. Quer usar alguma delas neste lançamento? Você também pode continuar sem regra.'
+    elif prepared and all(proposal['kind']!='payment' for proposal in prepared):
+        choices={}  # Gerenciar regras não é escolher uma regra para um novo pagamento.
     return dict(message=message,proposals=prepared,errors=errors,rule_choices=list(choices.values()))
 
 
@@ -141,7 +149,8 @@ def apply(s,p,c,plan):
         session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         proposal=session.get(GuiaProposal,text(p.get('proposal_id')))
         if not proposal or proposal.company_id!=c or proposal.plan_id!=plan:raise ValueError('Proposta não pertence à empresa e ao plano selecionados.')
-        if p.get('rules_only') is True and proposal.kind!='rule':raise ValueError('Esta tela permite apenas regras de preenchimento.')
+        from .guia_configuration import KINDS,RULE_KINDS,apply as apply_configuration
+        if p.get('rules_only') is True and proposal.kind not in RULE_KINDS:raise ValueError('Esta tela permite apenas regras de preenchimento.')
         if proposal.status=='applied':return {**json.loads(proposal.result_json),'replayed':True}
         if proposal.status!='pending':raise ValueError('Esta proposta foi descartada.')
         data=json.loads(proposal.payload_json)
@@ -152,11 +161,17 @@ def apply(s,p,c,plan):
             book=s._entry_workbook(session,c,plan,data['period'])
             result=save_payment(s,dict(company=c,plan=plan,workbook=book.id,request_id=proposal.id,**data),_session=session)
             result.update(kind='payment',workbook=book.id,period=data['period'])
-        else:
+        elif proposal.kind=='payment_update':
+            from .guia_payment_updates import apply as apply_updates
+            result=apply_updates(s,session,c,plan,data,proposal.id)
+        elif proposal.kind in KINDS:
+            result=apply_configuration(s,session,c,plan,proposal.kind,data)
+        elif proposal.kind=='rule':
             data=validated(s,c,plan,'rule',data)
             supplier=s._supplier(session,c,data['supplier_name']) if data['supplier_name'] else None
             rule=BankRule(company_id=c,plan_id=plan,contains=data['contains'],supplier_id=supplier.id if supplier else None,debit=data['debit'],credit=data['credit'],active=True)
             session.add(rule);session.flush();result=dict(kind='rule',id=rule.id)
+        else:raise ValueError('Ação da Contia não implementada.')
         result.update(company=c,plan=plan)
         proposal.status='applied';proposal.applied_at=datetime.now();proposal.result_json=json.dumps(result)
         return result
