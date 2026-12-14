@@ -47,6 +47,7 @@ export type Payment = {
   parts: Omit<Part, "key">[];
 };
 export type Entry = {
+  installment?: {id:number;number:number;total:number;amount_cents:number;invoice_cents:number};
   period: string;
   id: number;
   payment_date: string;

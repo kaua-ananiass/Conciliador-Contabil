@@ -1,0 +1,5 @@
+.fiscal-sort-heading{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.fiscal-sort-button{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;min-height:25px;min-width:25px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted,#8da5bd);cursor:pointer;transition:color .18s ease,background .18s ease,border-color .18s ease}
+.fiscal-sort-button:hover:not(:disabled),.fiscal-sort-button:focus-visible{color:#67e8f9;background:rgba(0,255,255,.07);border-color:rgba(0,255,255,.18)}
+.fiscal-sort-button.active{color:#67e8f9;background:rgba(0,255,255,.05)}
+.fiscal-sort-button:disabled{cursor:wait;opacity:.5}

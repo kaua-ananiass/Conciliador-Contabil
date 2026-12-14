@@ -25,6 +25,7 @@ import {
   Info,
   Eye,
   Bot,
+  GripVertical,
 } from "lucide-react";
 import {
   save as saveFile,
@@ -32,6 +33,13 @@ import {
 } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import DocumentInput from "./DocumentInput";
+import PaymentInlinePreview,{PaymentPreviewToggle} from "./PaymentInlinePreview";
+import FiscalSelectedNotes from "./FiscalSelectedNotes";
+import FiscalSortHeader,{type FiscalSort} from "./FiscalSortHeader";
+import {usePartReorder} from "./usePartReorder";
+import {replacePaymentCredit} from "./payment-bank-parts";
+import InstallmentHistory from "./InstallmentHistory";
+import InstallmentDialog,{type InstallmentConfig} from "./InstallmentDialog";
 import PaymentWindow from "./PaymentWindow";
 import {WorksWheel} from "./components/ui/works-wheel";
 import OverviewCards from "./OverviewCards";
@@ -71,6 +79,9 @@ import "./aden-theme.css";
 import "./neon-theme.css";
 import "./payment-card-layout.css";
 import "./payment-experience.css";
+import "./database-login.css";
+import "./fiscal-selection.css";
+import "./part-reorder.css";
 
 function Modal({
   title,
@@ -146,7 +157,7 @@ function App() {
     [allMonths, setAllMonths] = useState(true),
     [accounts, setAccounts] = useState<Account[]>([]),
     [banks, setBanks] = useState<any[]>([]);
-  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules">("guia"),
+  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules" | "installments">("guia"),
     [entries, setEntries] = useState<Entry[]>([]),
     [filter, setFilter] = useState(""),
     [dateFrom,setDateFrom]=useState(''),
@@ -158,6 +169,12 @@ function App() {
     [retained, setRetained] = useState(true),
     [requestId, setRequestId] = useState(crypto.randomUUID());
   const [partDetails, setPartDetails] = useState<string[]>([]);
+  const partReorder=usePartReorder(parts,setParts,()=>setDirty(true));
+  const [selectedFiscalNote,setSelectedFiscalNote]=useState<any>(null);
+  const [selectedFiscalNotes,setSelectedFiscalNotes]=useState<any[]>([]);
+  const [fiscalSelection,setFiscalSelection]=useState<any[]>([]);
+  const [installment,setInstallment]=useState<InstallmentConfig|null>(null);
+  useEffect(()=>{setSelectedFiscalNote(null);setSelectedFiscalNotes([]);setFiscalSelection([]);setInstallment(null);},[company,plan]);
   const dateToInput=useRef<HTMLInputElement>(null);
   const [highlightedPayment,setHighlightedPayment]=useState<number|null>(null);
   useEffect(()=>{
@@ -179,15 +196,22 @@ function App() {
     }
   }
   const [planLoading,setPlanLoading]=useState(false);
+  const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
+  useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
   const [paymentStep,setPaymentStep]=useState(0);
   const [relation, setRelation] = useState<Relation | null>(null);
+  const bankResolution=useRef({bank:'',credit:''}),ruleResolution=useRef({bank:''});
   const [bankChecking,setBankChecking]=useState(false),[bankCheckError,setBankCheckError]=useState('');
   function updateBankStatus(checking:boolean,error:string){setBankChecking(checking);setBankCheckError(error);}
   function updateRelation(value: Relation | null, credit?:string) {
     setRelation(value);
     const code=value?.current_credit || credit;
-    if (code) setParts(rows => rows.filter(p => p.side === "credit").length === 1
+    const bankChanged=bankResolution.current.bank!==form.bank_name;
+    const previousCredit=bankResolution.current.credit;
+    if(code&&bankChanged)setParts(rows=>replacePaymentCredit(rows,code,previousCredit));
+    else if (code) setParts(rows => rows.filter(p => p.side === "credit").length === 1
       ? rows.map(p => p.side === "credit" && (value?.company || !p.code.trim()) ? {...p, code} : p) : rows);
+    bankResolution.current={bank:form.bank_name,credit:code||''};
     setDirty(true);
   }
   const [loading, setLoading] = useState(true),
@@ -202,6 +226,8 @@ function App() {
     [fiscalMode, setFiscalMode] = useState<"number" | "name">("number"),
     [fiscalOffset, setFiscalOffset] = useState(0),
     [suggestions, setSuggestions] = useState<any>(null);
+  const [fiscalLoading,setFiscalLoading]=useState(false),[fiscalError,setFiscalError]=useState('');
+  const fiscalGeneration=useRef(0),fiscalTimer=useRef<number|undefined>(undefined);
   const [profiles, setProfiles] = useState<Record<string, Settings>>({}),
     [passwords, setPasswords] = useState<Record<string, string>>({}),
     [connected, setConnected] = useState<Record<string, boolean>>({}),
@@ -210,6 +236,10 @@ function App() {
     [syncEnd, setSyncEnd] = useState(new Date().toISOString().slice(0, 10)),
     [newName, setNewName] = useState(""),
     [newPeriod, setNewPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [autoLogin,setAutoLogin]=useState<Record<string,boolean>>({});
+  const [autoConnecting,setAutoConnecting]=useState<Record<string,boolean>>({});
+  const [autoLoginErrors,setAutoLoginErrors]=useState<Record<string,string>>({});
+  const credentialEpoch=useRef<Record<string,number>>({});
   const supplierSession = useMemo(
     () => crypto.randomUUID(),
     [company, plan, passwords.fiscal, passwords.contabil, profiles.fiscal],
@@ -225,7 +255,7 @@ function App() {
     activeBook = books.find((b) => b.id === book);
   const scope = { company, plan };
   const total = totals(parts, cents(form.amount));
-  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'rules' ? 'rules' : 'payments';
+  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'rules' ? 'rules' : page === 'installments' ? 'installments' : 'payments';
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [settingsPage]);
@@ -242,17 +272,20 @@ function App() {
       if(current.company!==guiaScope.current.company||current.plan!==guiaScope.current.plan)return;
       setBook(selected);setAllMonths(true);setEntries(rows.rows);
     }
-    if(result.kind==='payment'){setHighlightedPayment(result.id);setFilter('');setDateFrom('');setDateTo('');}
+    if(result.kind==='payment'||result.kind==='payment_update'){setHighlightedPayment(result.id);setFilter('');setDateFrom('');setDateTo('');setEditing(null);}
   }
   useEffect(()=>{
     if(page!=='form'||!company||!plan||relation)return;
     let active=true;
+    const bankChanged=ruleResolution.current.bank!==form.bank_name;
     const timer=setTimeout(()=>void api('guia_rule_values',{company,plan,bank_name:form.bank_name,supplier_name:form.supplier_name})
       .then(result=>{if(!active)return;setParts(rows=>{
         let changed=false;
-        const next=rows.map(row=>{const code=result.values?.[row.side];if(code&&!row.code.trim()&&rows.filter(p=>p.side===row.side).length===1){changed=true;return {...row,code};}return row;});
+        const base=bankChanged&&result.values?.credit?replacePaymentCredit(rows,result.values.credit,bankResolution.current.credit):rows;
+        if(base.some((row,index)=>row!==rows[index]))changed=true;
+        const next=base.map(row=>{const code=result.values?.[row.side];if(code&&!row.code.trim()&&base.filter(p=>p.side===row.side).length===1){changed=true;return {...row,code};}return row;});
         return changed?next:rows;
-      });}).catch(error=>{if(active)setError(String(error));}),400);
+      });ruleResolution.current={bank:form.bank_name};}).catch(error=>{if(active)setError(String(error));}),400);
     return()=>{active=false;clearTimeout(timer);};
   },[company,plan,page,form.bank_name,form.supplier_name,!!relation]);
   const notify = (message: string) => {
@@ -275,7 +308,34 @@ function App() {
     const data = await api("bootstrap");
     setCompanies(data.companies);
     setProfiles(data.profiles);
+    setAutoLogin(data.auto_login||{});
+    for(const kind of ["contabil","fiscal"]){
+      if(!data.auto_login?.[kind])continue;
+      const generation=(credentialEpoch.current[kind]||0)+1;
+      credentialEpoch.current[kind]=generation;
+      setAutoConnecting(current=>({...current,[kind]:true}));
+      void api("connection_restore",{kind}).then(result=>{
+        if(credentialEpoch.current[kind]!==generation)return;
+        setAutoLogin(current=>({...current,[kind]:!!result.enabled}));
+        if(result.password)setPasswords(current=>({...current,[kind]:result.password}));
+        setConnected(current=>({...current,[kind]:!!result.connected}));
+        setAutoLoginErrors(current=>({...current,[kind]:result.error||""}));
+      }).catch(()=>{
+        if(credentialEpoch.current[kind]===generation)setAutoLoginErrors(current=>({...current,[kind]:"Não foi possível recuperar o login automático. Informe a senha novamente."}));
+      }).finally(()=>{
+        if(credentialEpoch.current[kind]===generation)setAutoConnecting(current=>({...current,[kind]:false}));
+      });
+    }
     return data;
+  }
+  async function rememberConnection(kind:string,enabled:boolean){
+    credentialEpoch.current[kind]=(credentialEpoch.current[kind]||0)+1;
+    setAutoConnecting(current=>({...current,[kind]:false}));
+    const result=await api("connection_remember",{kind,enabled,...(enabled?{settings:profiles[kind],password:passwords[kind]}:{})});
+    setAutoLogin(current=>({...current,[kind]:!!result.enabled}));
+    setAutoLoginErrors(current=>({...current,[kind]:""}));
+    if(result.connected)setConnected(current=>({...current,[kind]:true}));
+    notify(enabled?"Login automático ativado neste computador.":"Login automático desativado. A senha salva foi removida.");
   }
   async function linkAccountingCompanies() {
     const result=await api("link_accounting_companies",{settings:profiles.contabil,password:passwords.contabil});
@@ -294,7 +354,7 @@ function App() {
   }
   useEffect(() => {
     boot()
-      .then((d) => setCompany(d.companies.find((c:Company)=>c.id===Number(localStorage.getItem('aden.activeCompany')))?.id || d.companies.find((c:Company)=>c.external_code==='101')?.id || d.companies[0]?.id || 0))
+      .then((d) => setCompany(d.companies.find((c:Company)=>c.id===Number(localStorage.getItem('aden.activeCompany')))?.id || d.companies.find((c:Company)=>c.external_code==='219')?.id || d.companies[0]?.id || 0))
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
   }, []);
@@ -412,8 +472,65 @@ function App() {
     };
   }, [dirty]);
   function change(key: keyof Form, value: string | boolean) {
+    if(key==="document"&&(selectedFiscalNotes.length>1?String(value).replace(/\s/g,'')!==selectedFiscalNotes.map(note=>String(note.number)).join('/'):String(value).replace(/\D/g,'').replace(/^0+/,'')!==String(selectedFiscalNote?.number||installment?.document||'').replace(/\D/g,'').replace(/^0+/,''))){
+      setSelectedFiscalNote(null);setSelectedFiscalNotes([]);setInstallment(null);
+    }
     setForm((f) => ({ ...f, [key]: value }));
     setDirty(true);
+  }
+  function changePaymentAmount(amount: string) {
+    change("amount", amount);
+    setParts((rows) => rows.map((row) => ({
+      ...row,
+      amount: rows.filter((item) => item.side === row.side).length === 1
+        ? amount
+        : row.amount,
+    })));
+  }
+  function selectFiscalNote(note: any, replaceSupplier = false) {
+    setInstallment(null);
+    change("document", note.number);
+    if (replaceSupplier || !form.supplier_name) change("supplier_name", note.supplier);
+    const amount = Number(note.amount_cents);
+    const hasAmount = note.amount_cents != null && note.amount_cents !== ""
+      && Number.isSafeInteger(amount) && amount >= 0;
+    if (hasAmount) changePaymentAmount(money(amount));
+    setSelectedFiscalNote(note);
+    setSelectedFiscalNotes([note]);
+    notify(hasAmount ? "Nota e valor aplicados ao lançamento." : "Número da nota aplicado.");
+  }
+  function fiscalNoteKey(note:any){return String(note.record_key||`${note.source_table||note.source||''}:${note.id||note.number}:${note.series||''}`);}
+  function canSelectFiscalNote(note:any){return !['S','TRUE','1'].includes(String(note.cancelled||'').toUpperCase())&&note.amount_cents!=null&&Number.isSafeInteger(Number(note.amount_cents))&&Number(note.amount_cents)>=0;}
+  const fiscalSelectionTotal=fiscalSelection.reduce((sum,note)=>sum+Number(note.amount_cents),0);
+  function toggleFiscalNote(note:any){
+    if(!canSelectFiscalNote(note))return;
+    setFiscalSelection(current=>current.some(item=>fiscalNoteKey(item)===fiscalNoteKey(note))?current.filter(item=>fiscalNoteKey(item)!==fiscalNoteKey(note)):[...current,note]);
+  }
+  function applyFiscalSelection(){
+    if(!fiscalSelection.length||!Number.isSafeInteger(fiscalSelectionTotal))return;
+    const document=fiscalSelection.map(note=>String(note.number)).join(' / ');
+    if(fiscalSelection.length===1)selectFiscalNote(fiscalSelection[0],true);
+    else{
+      change('document',document);setInstallment(null);setSelectedFiscalNote(null);
+      const suppliers=[...new Set(fiscalSelection.map(note=>String(note.supplier||'').trim()).filter(Boolean))];
+      change('supplier_name',suppliers.join(' / '));changePaymentAmount(money(fiscalSelectionTotal));
+      setSelectedFiscalNotes([...fiscalSelection]);
+      notify(`${fiscalSelection.length} notas aplicadas. Valor total: ${currency(fiscalSelectionTotal)}.`);
+    }
+    setFiscalQuery(document);setFiscalMode('number');if(paymentStep<=3)setPaymentStep(3);setModal('');
+  }
+  function applyInstallment(config:InstallmentConfig){
+    changePaymentAmount(money(config.boleto_cents));
+    const label=`Parcelamento ${config.current}/${config.total}`;
+    setForm(current=>({...current,description:[current.description.replace(/Parcelamento \d+\/\d+/gi,'').replace(/^\s*[-·]\s*|\s*[-·]\s*$/g,'').trim(),label].filter(Boolean).join(' · ')}));
+    setInstallment({...config,document:form.document,invoice_cents:config.invoice_cents||config.note?.amount_cents});
+    setDirty(true);setModal("");notify("Parcelamento preparado. Confira a classificação antes de salvar.");
+  }
+  function installmentOffer(){
+    if(!selectedFiscalNote&&!installment)return null;
+    const invoice=Number(selectedFiscalNote?.amount_cents||installment?.invoice_cents||0);
+    const valid=invoice>0&&!selectedFiscalNote?.number_range&&!['S','TRUE','1'].includes(String(selectedFiscalNote?.cancelled||'').toUpperCase());
+    return <div className="installment-offer"><div><Layers3 size={15}/><span>{installment?`Parcelamento ${installment.current||installment.number}/${installment.total}`:cents(form.amount)>0&&cents(form.amount)<invoice?'Valor menor que a nota · possível parcela':`Nota selecionada · ${currency(invoice)}`}</span></div><button type="button" disabled={!valid} onClick={()=>setModal("installment")}>{installment?'Revisar parcelas':'Criar parcelamento'}<ArrowUpRight size={12}/></button></div>;
   }
   function updatePart(key: string, change: Partial<Part>) {
     setParts((rows) =>
@@ -422,6 +539,8 @@ function App() {
     setDirty(true);
   }
   function reset(keep = false) {
+    bankResolution.current={bank:keep?form.bank_name:'',credit:''};ruleResolution.current={bank:keep?form.bank_name:''};
+    setSelectedFiscalNote(null);setSelectedFiscalNotes([]);setFiscalSelection([]);setInstallment(null);
     setPaymentStep(0);
     setRelation(null);
     setBankChecking(false);setBankCheckError('');
@@ -470,7 +589,11 @@ function App() {
   }
   async function openEntry(id: number) {
     await work("Abrindo pagamento", async () => {
-      const d = await api<Payment & {intercompany?: Relation;workbook:number}>("payment", { ...scope, id });
+      let timeout:ReturnType<typeof setTimeout>|undefined;
+      const d = await Promise.race([
+        api<Payment & {intercompany?: Relation;workbook:number;installment?:InstallmentConfig;fiscal_notes?:any[]}>("payment", { ...scope, id }),
+        new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error("O lançamento demorou para responder. Tente abrir novamente; nenhuma alteração foi feita.")),20000);}),
+      ]).finally(()=>clearTimeout(timeout));
       if (!d.editable) {
         setError(
           "Este grupo foi criado no editor anterior. Consulte-o na listagem; a edição completa ainda está disponível na versão anterior.",
@@ -481,6 +604,8 @@ function App() {
       setEditing(d);
       setBook(d.workbook);
       setRelation(d.intercompany || null);
+      bankResolution.current={bank:d.form.bank_name,credit:d.parts.find(row=>row.side==='credit')?.code||''};ruleResolution.current={bank:d.form.bank_name};
+      setSelectedFiscalNotes(d.fiscal_notes||[]);setSelectedFiscalNote(d.fiscal_notes?.length===1?d.fiscal_notes[0]:null);setInstallment(d.installment?{...d.installment,current:d.installment.number||d.installment.current,boleto_cents:d.installment.amount_cents||d.installment.boleto_cents}:null);
       setForm({ ...d.form, payment_date: isoToDate(d.form.payment_date) });
       setParts(d.parts.map((p) => ({ ...p, key: crypto.randomUUID() })));
       setRequestId(crypto.randomUUID());
@@ -514,6 +639,7 @@ function App() {
       if (!activeBook) throw new Error("Selecione uma planilha.");
       if(bankChecking)throw new Error("Aguarde a identificação da conta pagadora.");
       if(bankCheckError)throw new Error("Confira a identificação da conta pagadora: "+bankCheckError);
+      if(installment&&cents(form.amount)!==installment.boleto_cents)throw new Error("O valor pago difere da parcela. Use Revisar parcelas para conferir o parcelamento.");
       if (!total.balanced)
         throw new Error(
           "A classificação e a contrapartida precisam fechar com o valor pago.",
@@ -528,6 +654,8 @@ function App() {
         id: editing?.id,
         revisions: editing?.revisions,
         intercompany: relation,
+        installment,
+        fiscal_notes:selectedFiscalNotes,
       };
       const saved=await api<{id:number}>("save_payment", payload);
       setFilter('');setHighlightedPayment(saved.id);
@@ -608,23 +736,42 @@ function App() {
     const next = fields[index + (e.key === "ArrowUp" ? -1 : 1)];
     next?.focus();
   }
-  async function fiscalSearch(offset = 0) {
-    await work("Consultando notas no Fiscal", async () => {
+  useEffect(()=>{
+    fiscalGeneration.current++;setFiscal(null);setFiscalOffset(0);setFiscalError('');setFiscalLoading(false);
+    if(modal!=="fiscal"||fiscalQuery.trim().length<2||!company||!plan||!(passwords.fiscal||passwords.contabil))return;
+    fiscalTimer.current=window.setTimeout(()=>{void fiscalSearch();},350);
+    return()=>{window.clearTimeout(fiscalTimer.current);fiscalGeneration.current++;};
+  },[modal,fiscalQuery,fiscalMode,company,plan,passwords.fiscal,passwords.contabil,profiles.fiscal]);
+  const [fiscalSort,setFiscalSort]=useState<FiscalSort>('default');
+  function changeFiscalSort(sort:FiscalSort){setFiscalSort(sort);void fiscalSearch(0,sort);}
+  async function fiscalSearch(offset = 0, sort:FiscalSort=fiscalSort) {
+    window.clearTimeout(fiscalTimer.current);
+    if(!fiscalQuery.trim())return;
+    const generation=++fiscalGeneration.current;
+    setFiscalLoading(true);setFiscalError('');
+    try {
       const d = await api("fiscal", {
         ...scope,
         settings: profiles.fiscal,
         password: passwords.fiscal || passwords.contabil,
-        document: fiscalMode === "number" ? fiscalQuery : "",
-        supplier_name: fiscalMode === "name" ? fiscalQuery : undefined,
+        document: fiscalMode === "number" ? fiscalQuery.trim() : "",
+        supplier_name: fiscalMode === "name" ? fiscalQuery.trim() : undefined,
         offset,
+        sort,
       });
-      setFiscal(d);
-      setFiscalOffset(offset);
-    });
+      if(generation!==fiscalGeneration.current)return;
+      setFiscal(d);setFiscalOffset(offset);
+    } catch(error){
+      if(generation===fiscalGeneration.current){setFiscal(null);setFiscalError(String(error));}
+    } finally{
+      if(generation===fiscalGeneration.current)setFiscalLoading(false);
+    }
   }
   function openFiscal(mode: "number" | "name") {
+    setFiscalSort('default');
     setFiscalMode(mode);
-    setFiscalQuery(mode === "number" ? form.document : form.supplier_name);
+    setFiscalQuery(mode === "number" ? selectedFiscalNotes.length>1?'':form.document : form.supplier_name);
+    setFiscalSelection([...selectedFiscalNotes]);
     setFiscal(null);
     setModal("fiscal");
   }
@@ -696,6 +843,7 @@ function App() {
           >
             Lançamentos
           </button>
+          <button className={page==='installments'?'active':''} onClick={()=>guard(()=>setPage('installments'))}><Layers3 size={14}/>Parcelamentos</button>
           <button className={page==='rules'?'active':''} onClick={()=>guard(()=>setPage('rules'))}><ShieldCheck size={14}/>Regras</button>
           <button
             className={page === "settings" ? "active" : ""}
@@ -820,7 +968,7 @@ function App() {
                       </thead>
                       <tbody>
                         {visible.map((e) => (
-                          <tr key={e.id} data-payment-id={e.id} className={highlightedPayment===e.id?'saved-payment':''}>
+                          <React.Fragment key={e.id}><tr data-payment-id={e.id} className={[highlightedPayment===e.id?'saved-payment':'',e.installment?'installment-payment':''].join(' ')}>
                             <td>{isoToDate(e.payment_date || "") || "—"}<small>{e.period?.split('-').reverse().join('/')}</small></td>
                             <td>
                               <button
@@ -835,7 +983,7 @@ function App() {
                                   : "Sem documento"}
                               </small>
                             </td>
-                            <td>{e.description || "—"}</td>
+                            <td>{e.description || "—"}{e.installment&&<small className="installment-badge">Parcelamento {e.installment.number}/{e.installment.total}</small>}</td>
                             <td>{e.bank_name || "—"}</td>
                             <td className="numeric strong">
                               {currency(e.amount_cents || 0)}
@@ -854,7 +1002,7 @@ function App() {
                                 {e.reviewed ? "Conferido" : "Revisar"}
                               </span>
                             </td>
-                            <td>
+                            <td><div className="payment-row-actions"><PaymentPreviewToggle id={e.id} open={expandedPayments.has(e.id)} onToggle={()=>setExpandedPayments(current=>{const next=new Set(current);if(next.has(e.id))next.delete(e.id);else next.add(e.id);return next;})}/>
                               <button
                                 className="icon"
                                 title="Abrir pagamento"
@@ -863,8 +1011,8 @@ function App() {
                               >
                                 <ArrowUpRight size={17} />
                               </button>
-                            </td>
-                          </tr>
+                            </div></td>
+                          </tr>{expandedPayments.has(e.id)&&<PaymentInlinePreview id={e.id} scope={scope} accounts={accounts}/>}</React.Fragment>
                         ))}
                       </tbody>
                     </table>
@@ -969,6 +1117,7 @@ function App() {
               <form
                 ref={formRef}
                 className="payment-card"
+                data-installment={!!installment}
                 onKeyDown={formKeys}
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1015,17 +1164,13 @@ function App() {
                   </Field>
                   <Field label="04 · Número do documento" className="half">
                     <DocumentInput value={form.document}
+                      selectedNumber={selectedFiscalNotes.length?form.document:selectedFiscalNote?.number}
                       onChange={(value: string) => change("document", value)}
                       onSearch={() => openFiscal("number")}
                       company={company} plan={plan} settings={profiles.fiscal}
                       password={passwords.fiscal || passwords.contabil || ""}
-                      onSelect={(note: any) => {
-                        change("document", note.number);
-                        if (!form.supplier_name) change("supplier_name", note.supplier);
-                        notify(note.amount_cents !== cents(form.amount)
-                          ? "Nota selecionada. Confira o valor do pagamento."
-                          : "Número da nota aplicado.");
-                      }} />
+                      onSelect={selectFiscalNote} />
+                    {installmentOffer()}
                   </Field>
                   <Field label="05 · Descrição" className="half">
                     <input
@@ -1054,20 +1199,9 @@ function App() {
                       placeholder="0,00"
                       className="money"
                       value={form.amount}
-                      onChange={(e) => {
-                        const amount = maskMoney(e.target.value);
-                        change("amount", amount);
-                        setParts((ps) =>
-                          ps.map((p) => ({
-                            ...p,
-                            amount:
-                              ps.filter((x) => x.side === p.side).length === 1
-                                ? amount
-                                : p.amount,
-                          })),
-                        );
-                      }}
+                      onChange={(e) => changePaymentAmount(maskMoney(e.target.value))}
                     />
+                    {installmentOffer()}
                   </Field>
                 <div className="payment-final">
                   <Intercompany company={company} plan={plan} companies={companies}
@@ -1075,6 +1209,7 @@ function App() {
                     value={relation} onChange={updateRelation} onStatus={updateBankStatus}/>
 
                 <section className="classification">
+                  {installment&&<div className="installment-classification"><div><Layers3 size={20}/><span><strong>Pagamento parcelado · {installment.current||installment.number}/{installment.total}</strong><small>{currency(installment.boleto_cents)} nesta parcela · nota de {currency(installment.invoice_cents||0)}</small></span></div><button type="button" onClick={()=>setModal('installment')}>Revisar parcelas<ArrowUpRight size={13}/></button><button type="button" onClick={()=>{setInstallment(null);setForm(current=>({...current,description:current.description.replace(/Parcelamento \d+\/\d+/gi,'').replace(/^\s*[-·]\s*|\s*[-·]\s*$/g,'').trim()}));setDirty(true);}}>Desvincular</button></div>}
                   <div className="section-title">
                     <h2>Classificação contábil</h2>
                     <button
@@ -1105,7 +1240,11 @@ function App() {
                   </div>
                   <div className="parts">
                     {parts.map((p, i) => (
-                      <div className="part-group" key={p.key}>
+                      <div className="part-group" key={p.key} data-part-key={p.key}
+                        data-part-dragging={partReorder.drag?.key===p.key||undefined}
+                        data-part-drop={partReorder.dropPosition(p.key)}
+                        style={partReorder.drag?.key===p.key?{transform:`translateY(${partReorder.drag.offset}px)`}:undefined}>
+                        <button type="button" className="part-drag-handle" aria-label={`Arrastar partida ${i+1}`} title="Arraste para reordenar. Use as setas para cima ou para baixo pelo teclado." {...partReorder.handle(p.key)}><GripVertical size={16}/></button>
                         <div className="part-row">
                           <div className="input-action code">
                             <input
@@ -1224,6 +1363,7 @@ function App() {
                       </div>
                     ))}
                   </div>
+                  <span className="part-reorder-announcement" role="status" aria-live="polite">{partReorder.announcement}</span>
                   <button
                     className="add-part"
                     type="button"
@@ -1368,6 +1508,7 @@ function App() {
               </p>
             </PaymentWindow>
           )}
+          {page==='installments'&&<><header className="page-heading"><div><span className="eyebrow">HISTÓRICO COMPLETO DA EMPRESA</span><h1>Parcelamentos<span className="dot">.</span></h1><p>Notas, parcelas e pagamentos de todas as competências.</p></div></header><InstallmentHistory key={`installments:${company}:${plan}`} scope={scope} onOpenPayment={loadEntry}/></>}
           {page==='rules'&&<RulesWorkspace key={`rules:${company}:${plan}`} company={activeCompany} plan={plan} accounts={accounts} connections={{fiscal:{settings:profiles.fiscal,password:passwords.fiscal||passwords.contabil||''},contabil:{settings:profiles.contabil,password:passwords.contabil||''}}}/>}
           {page==='guia'&&<Contia key={`${company}:${plan}`} company={activeCompany} plan={plan} connections={{fiscal:{settings:profiles.fiscal,password:passwords.fiscal||passwords.contabil||''},contabil:{settings:profiles.contabil,password:passwords.contabil||''}}} onApplied={afterGuia} onViewPayment={loadEntry}/>}
           {page === "settings" && (
@@ -1439,7 +1580,7 @@ function App() {
                       <span
                         className={"status " + (connected[kind] ? "done" : "")}
                       >
-                        {connected[kind]
+                        {autoConnecting[kind] ? "Conectando automaticamente…" : connected[kind]
                           ? "Conectado nesta sessão"
                           : "Somente leitura"}
                       </span>
@@ -1502,12 +1643,15 @@ function App() {
                             />
                           </Field>
                         </div>
-                        <Field label="Senha · somente nesta sessão">
+                        <Field label={autoLogin[kind] ? "Senha · protegida pelo Windows" : "Senha · somente nesta sessão"}>
                           <input
                             type="password"
                             autoComplete="off"
                             value={passwords[kind] || ""}
                             onChange={(e) => {
+                              credentialEpoch.current[kind]=(credentialEpoch.current[kind]||0)+1;
+                              setAutoConnecting(current=>({...current,[kind]:false}));
+                              setAutoLoginErrors(current=>({...current,[kind]:""}));
                               setConnected((c) => ({ ...c, [kind]: false }));
                               setPasswords((p) => ({
                                 ...p,
@@ -1516,6 +1660,13 @@ function App() {
                             }}
                           />
                         </Field>
+                        <label className="connection-auto-login">
+                          <input type="checkbox" role="switch" aria-label={`Login automático do Banco ${kind==="contabil"?"Contábil":"Fiscal"}`}
+                            checked={!!autoLogin[kind]} disabled={!!busy||(!autoLogin[kind]&&!passwords[kind])}
+                            onChange={event=>void work("Configurando login automático",()=>rememberConnection(kind,event.target.checked))}/>
+                          <span><strong>Login automático</strong><small>Conectar ao abrir o programa. Senha protegida para este usuário do Windows.</small></span>
+                        </label>
+                        {autoLoginErrors[kind]&&<p className="connection-auto-error" role="status">{autoLoginErrors[kind]}</p>}
                         <div className="connection-actions">
                           <button
                             className="secondary"
@@ -1529,6 +1680,7 @@ function App() {
                                   password: passwords[kind],
                                 });
                                 setConnected((c) => ({ ...c, [kind]: true }));
+                                setAutoLoginErrors(current=>({...current,[kind]:""}));
                                 if(kind==="contabil")await linkAccountingCompanies();
                                 notify(
                                   "Conexão validada em modo somente leitura.",
@@ -1541,11 +1693,12 @@ function App() {
                           </button>
                           <button
                             className="quiet"
-                            disabled={!passwords[kind]}
-                            onClick={() => {
+                            disabled={!!busy||(!passwords[kind]&&!autoLogin[kind])}
+                            onClick={() => void work("Removendo senha salva",async()=>{
+                              await rememberConnection(kind,false);
                               setPasswords((p) => ({ ...p, [kind]: "" }));
                               setConnected((c) => ({ ...c, [kind]: false }));
-                            }}
+                            })}
                           >
                             <Unplug size={14} />
                             Esquecer senha
@@ -1627,7 +1780,8 @@ function App() {
               <div className="settings-foot">
                 <Info size={16} />
                 <p>
-                  A senha não é gravada. As consultas remotas são somente
+                  Sem login automático, a senha fica apenas na sessão. Quando ativado,
+                  ela é salva com proteção do usuário do Windows. As consultas remotas são somente
                   leitura. Os lançamentos são salvos na base local do Conciliador Contábil e
                   exportados em Excel.
                 </p>
@@ -1640,8 +1794,8 @@ function App() {
                 <p>
                   A interface Tauri já permite criar, editar, excluir e exportar
                   pagamentos, pesquisar notas e atualizar contas e histórico.
-                  Importações de Excel, regras avançadas e gestão de
-                  parcelamentos continuam disponíveis na versão anterior, que
+                  O parcelamento de notas está disponível no lançamento por etapas.
+                  Importações de Excel e cadastros antigos continuam na versão anterior, que
                   usa a mesma base. Grupos antigos complexos são consultados
                   aqui e editados no editor anterior para preservar os vínculos.
                 </p>
@@ -1735,6 +1889,7 @@ function App() {
           </div>
         </Modal>
       )}
+      {modal === "installment" && <InstallmentDialog scope={scope} note={selectedFiscalNote||{number:form.document,supplier:form.supplier_name,amount_cents:installment?.invoice_cents}} paid={form.amount} date={form.payment_date} initial={installment} entryId={editing?.id} onOpenPayment={id=>{setModal("");loadEntry(id);}} onApply={applyInstallment} onClose={()=>setModal("")}/>}
       {modal === "fiscal" && (
         <Modal
           wide
@@ -1773,17 +1928,24 @@ function App() {
                 setFiscal(null);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void fiscalSearch();
+                if (e.key === "Enter"&&!e.nativeEvent.isComposing){e.preventDefault();void fiscalSearch();}
               }}
             />
             <button
               className="primary"
-              disabled={!!busy || !fiscalQuery}
+              disabled={!!busy || fiscalLoading || !fiscalQuery.trim()}
               onClick={() => void fiscalSearch()}
             >
               Pesquisar
             </button>
           </div>
+          <section className="fiscal-selection-summary" aria-label="Notas selecionadas">
+            <div><span>{fiscalSelection.length} nota(s) selecionada(s)</span><strong aria-live="polite">{currency(Number.isSafeInteger(fiscalSelectionTotal)?fiscalSelectionTotal:0)}</strong></div>
+            <button type="button" className="primary" disabled={!!busy||!fiscalSelection.length||!Number.isSafeInteger(fiscalSelectionTotal)} onClick={applyFiscalSelection}>Aplicar seleção<ArrowRight size={15}/></button>
+            {!!fiscalSelection.length&&<FiscalSelectedNotes notes={fiscalSelection} setNotes={setFiscalSelection} noteKey={fiscalNoteKey}/>}
+          </section>
+          {fiscalLoading&&<p className="notice" role="status" aria-live="polite">Buscando notas no Fiscal…</p>}
+          {fiscalError&&<p className="notice" role="alert">{fiscalError}</p>}
           {!passwords.fiscal && !passwords.contabil && (
             <p className="notice">
               Informe a senha do banco Fiscal em Configurações para consultar as
@@ -1806,15 +1968,15 @@ function App() {
                   <thead>
                     <tr>
                       <th>Nota / fornecedor</th>
-                      <th>Data</th>
-                      <th>Valor</th>
+                      <FiscalSortHeader column="date" sort={fiscalSort} busy={!!busy||fiscalLoading} onChange={changeFiscalSort}/>
+                      <FiscalSortHeader column="amount" sort={fiscalSort} busy={!!busy||fiscalLoading} onChange={changeFiscalSort}/>
                       <th>Situação / origem</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {fiscal.notes.map((n: any) => (
-                      <tr key={n.record_key}>
+                      <tr key={n.record_key} className={fiscalSelection.some(note=>fiscalNoteKey(note)===fiscalNoteKey(n))?'fiscal-note-selected':''}>
                         <td>
                           <strong>{n.number}</strong>
                           <small>{n.supplier}</small>
@@ -1831,25 +1993,18 @@ function App() {
                         </td>
                         <td>
                           <button
-                            className="text-button"
+                            className="text-button fiscal-note-toggle"
+                            aria-pressed={fiscalSelection.some(note=>fiscalNoteKey(note)===fiscalNoteKey(n))}
+                            aria-label={`${fiscalSelection.some(note=>fiscalNoteKey(note)===fiscalNoteKey(n))?'Remover':'Selecionar'} nota ${n.number}`}
                             disabled={
-                              !!busy ||
-                              String(n.cancelled).toUpperCase() === "S"
+                              !!busy || fiscalLoading ||
+                              !canSelectFiscalNote(n)
                             }
                             onClick={() => {
-                              change("document", n.number);
-                              if (!form.supplier_name)
-                                change("supplier_name", n.supplier);
-                              setModal("");
-                              notify(
-                                n.amount_cents !== cents(form.amount)
-                                  ? "Nota selecionada. O valor difere do pagamento: confira se é parcela ou composição."
-                                  : "Número da nota aplicado.",
-                              );
+                              toggleFiscalNote(n);
                             }}
                           >
-                            Usar
-                            <ArrowRight size={14} />
+                            {fiscalSelection.some(note=>fiscalNoteKey(note)===fiscalNoteKey(n))?<><Check size={14}/>Selecionada</>:<><Plus size={14}/>Selecionar</>}
                           </button>
                         </td>
                       </tr>
@@ -1865,7 +2020,7 @@ function App() {
               <div className="pagination">
                 <button
                   className="quiet"
-                  disabled={!fiscalOffset || !!busy}
+                  disabled={!fiscalOffset || !!busy || fiscalLoading}
                   onClick={() =>
                     void fiscalSearch(Math.max(0, fiscalOffset - 100))
                   }
@@ -1875,7 +2030,7 @@ function App() {
                 <span>Página {fiscalOffset / 100 + 1}</span>
                 <button
                   className="quiet"
-                  disabled={!fiscal.has_more || !!busy}
+                  disabled={!fiscal.has_more || !!busy || fiscalLoading}
                   onClick={() => void fiscalSearch(fiscalOffset + 100)}
                 >
                   Próxima
