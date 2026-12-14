@@ -1,5 +1,6 @@
 """Cadastro de parcelas: datas da fonte representam pagamentos realizados, nunca vencimentos."""
 import re,json,hashlib,shutil
+from contextlib import nullcontext
 from datetime import date,datetime
 from pathlib import Path
 from sqlalchemy import select
@@ -92,7 +93,7 @@ def read_installments(path,sheet_name=None):
     finally:book.close();cached.close()
 
 class InstallmentsMixin:
-    def create_fiscal_installment_contract(self,company,plan,note,total,current,boleto_cents,supplier_name=None):
+    def create_fiscal_installment_contract(self,company,plan,note,total,current,boleto_cents,supplier_name=None,_session=None):
         from .fiscal import invoice_number
         document=text(note.get('number'));invoice=note.get('amount_cents');supplier=text(supplier_name or note.get('supplier'));issued=parse_date(note.get('issue_date'))
         if not invoice_number(document) or not supplier or supplier.startswith('Participante sem cadastro') or note.get('number_range'):raise ValueError('Selecione uma nota individual e informe o fornecedor antes de criar as parcelas.')
@@ -108,10 +109,11 @@ class InstallmentsMixin:
                 metadata=json.loads(part.raw_json or '{}')
                 if metadata.get('fiscal_record_key')==record or (document_matches(document,part.document) and normalize(part.supplier_name)==normalize(supplier) and (not issued or not part.issue_date or issued==part.issue_date)):
                     raise ValueError('Já existe parcelamento desta nota/fornecedor. Use ou confira as parcelas cadastradas; nenhum novo cadastro foi feito.')
-        with self.db.Session() as session:validate(session)
-        self.db.backup('antes_criar_parcelamento_fiscal')
+        if _session is None:
+            with self.db.Session() as session:validate(session)
+            self.db.backup('antes_criar_parcelamento_fiscal')
         metadata=dict(fiscal_record_key=record,fiscal_company_code=source_company,source_table=note['source_table'],source=note.get('source',''),series=note.get('series',''),current_number_at_creation=current,calculation='boleto atual preservado; saldo ajustado na última outra parcela',invoice_cents=invoice,boleto_cents=boleto_cents)
-        with self.db.Session.begin() as session:
+        with (nullcontext(_session) if _session is not None else self.db.Session.begin()) as session:
             validate(session);ids=[]
             for number,amount in enumerate(amounts,1):
                 data=dict(document=document,supplier_name=supplier,issue_date=issued,invoice_cents=invoice,number=number,total=total,amount_cents=amount)
