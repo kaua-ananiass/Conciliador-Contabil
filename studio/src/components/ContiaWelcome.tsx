@@ -51,12 +51,24 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
   let cancelled=false,animation:Animation|undefined,rotation:Animation|undefined,ledger:Animation|undefined,waveFrame=0;
   const frame=requestAnimationFrame(()=>requestAnimationFrame(()=>{
    if(cancelled)return;
-   const target=document.querySelector<HTMLElement>('.app .contia-welcome-identity>.contia-mascot')||document.querySelector<HTMLElement>('.app .guia-chat-toolbar>.contia-mascot');
+   const target=Array.from(document.querySelectorAll<HTMLElement>('.app .contia-welcome-identity>.contia-mascot,.app .guia-chat-toolbar>.contia-mascot')).find(element=>{const rect=element.getBoundingClientRect();return rect.width>0&&rect.height>0;});
    const source=character.current;
    const finish=()=>{if(cancelled)return;delete document.documentElement.dataset.contiaFlight;setVisible(false);};
    if(reduced.current||!source){finish();return;}
    const from=source.getBoundingClientRect(),to=target?.getBoundingClientRect();
+   // Keep the flight origin in viewport coordinates. A responsive flex/grid
+   // must not move or resize this same element underneath its animation.
+   Object.assign(source.style,{position:'fixed',left:`${from.left}px`,top:`${from.top}px`,width:`${from.width}px`,height:`${from.height}px`,margin:'0',transformOrigin:'0 0'});
    const duration=1450;
+   const updateDestination=()=>{
+    const destination=target?.getBoundingClientRect();
+    const effect=animation?.effect;
+    if(!destination||!(effect instanceof KeyframeEffect))return;
+    effect.setKeyframes([
+     {transform:'translate(0,0) scale(1)',opacity:1},
+     {transform:`translate(${destination.left-from.left}px,${destination.top-from.top}px) scale(${destination.width/from.width},${destination.height/from.height})`,opacity:1},
+    ]);
+   };
    const surface=water.current;
    if(surface){
     const start=performance.now();
@@ -67,6 +79,7 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
     const ease=(t:number)=>t*t*(3-2*t);
     const drawWave=(now:number)=>{
      if(cancelled)return;
+     updateDestination();
      const progress=Math.min(1,Math.max(0,(now-start)/duration));
      const reach=Math.hypot(surface.clientWidth*.5,surface.clientHeight*.55)+32;
      const radius=reach*ease(progress);
@@ -94,7 +107,7 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
     {transform:'rotate(0deg) skewY(0deg) scale(1,1)',offset:1},
    ],{duration,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
    animation=source.animate(to?[{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${to.left-from.left}px,${to.top-from.top}px) scale(${to.width/from.width},${to.height/from.height})`,opacity:1}]:[{opacity:1},{opacity:0}],{duration,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
-   animation.onfinish=finish;
+   animation.onfinish=()=>{updateDestination();waveFrame=requestAnimationFrame(finish);};
   }));
   return()=>{cancelled=true;cancelAnimationFrame(frame);cancelAnimationFrame(waveFrame);animation?.cancel();rotation?.cancel();ledger?.cancel();};
  },[leaving]);

@@ -19,6 +19,7 @@
 .app[data-welcome=revealed]>.topbar,.app[data-welcome=revealed]>main{animation:none!important;transform:none!important;opacity:1}
 .contia-welcome.is-greeting:not(.is-leaving) h1{opacity:.45}
 .contia-welcome.is-greeting:not(.is-leaving) .contia-boot-progress{opacity:.3}
+html[data-contia-flight=true] .app .contia-welcome-identity>.contia-mascot .imposto-mascot-body{animation:none!important;transform:none!important}
 .contia-welcome.is-greeting .contia-sheet-front{animation:contia-boot-ledger 1.1s cubic-bezier(.22,1,.36,1) both;transform-origin:160px 177px}
 @keyframes contia-boot-ledger{0%{transform:translateY(6px) rotate(5deg)}40%{transform:translateY(-4px) rotate(-4deg)}72%{transform:translateY(1px) rotate(2deg)}100%{transform:translateY(0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){.contia-water-transition *{animation:none!important}.contia-welcome.is-leaving .contia-water-hole{r:100vmax}.contia-water-ripples{display:none}}
