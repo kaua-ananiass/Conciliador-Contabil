@@ -5,7 +5,7 @@ import './contia-welcome.css';
 
 export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:boolean}){
  const waterId=`contia-water-${useId().replace(/:/g,'')}`;
- const overlay=useRef<HTMLDivElement>(null),character=useRef<HTMLDivElement>(null),water=useRef<SVGSVGElement>(null),[visible,setVisible]=useState(true),[leaving,setLeaving]=useState(false),[settled,setSettled]=useState(false),[complete,setComplete]=useState(false);
+ const overlay=useRef<HTMLDivElement>(null),character=useRef<HTMLDivElement>(null),water=useRef<SVGSVGElement>(null),[visible,setVisible]=useState(true),[greeting,setGreeting]=useState(false),[leaving,setLeaving]=useState(false),[settled,setSettled]=useState(false),[complete,setComplete]=useState(false);
  const reveal=useRef(onReveal);reveal.current=onReveal;
  const reduced=useRef(typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
  useEffect(()=>{
@@ -17,7 +17,34 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
   const timer=setTimeout(()=>setSettled(true),reduced.current?250:1500);
   return()=>{clearTimeout(timer);if(app)app.inert=wasInert??false;focused?.focus({preventScroll:true});delete document.documentElement.dataset.contiaFlight;};
  },[visible]);
- useEffect(()=>{if(!ready||!settled)return;setComplete(true);const timer=setTimeout(()=>setLeaving(true),reduced.current?0:400);return()=>clearTimeout(timer);},[ready,settled]);
+ useEffect(()=>{if(!ready||!settled)return;setComplete(true);const timer=setTimeout(()=>reduced.current?setLeaving(true):setGreeting(true),reduced.current?0:400);return()=>clearTimeout(timer);},[ready,settled]);
+ useEffect(()=>{
+  if(!greeting)return;
+  const mascot=character.current?.querySelector<HTMLElement>('.contia-mascot');
+  if(!mascot||reduced.current){setLeaving(true);return;}
+  const animations:Animation[]=[];
+  const approach=mascot.animate([
+   {transform:'translateY(0px) rotate(0deg) scale(1,1)',offset:0},
+   {transform:'translateY(3px) rotate(1deg) scale(1.04,.98)',offset:.14},
+   {transform:'translateY(36px) rotate(-4deg) scale(1.82,1.68)',offset:.43},
+   {transform:'translateY(32px) rotate(-2deg) scale(1.78,1.69)',offset:.75},
+   {transform:'translateY(28px) rotate(-2deg) scale(1.72,1.66)',offset:1},
+  ],{duration:1100,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+  animations.push(approach);
+  const eye=mascot.querySelectorAll<SVGElement>('.contia-eye')[1];
+  if(eye)animations.push(eye.animate([
+   {transform:'scaleY(1)',offset:0},
+   {transform:'scaleY(.08)',offset:.3},
+   {transform:'scaleY(.08)',offset:.55},
+   {transform:'scaleY(1)',offset:1},
+  ],{delay:500,duration:380,easing:'ease-in-out',fill:'backwards'}));
+  const smile=mascot.querySelector<SVGElement>('.contia-happy-smile');
+  const neutral=mascot.querySelector<SVGElement>('.contia-smile');
+  if(smile)animations.push(smile.animate([{opacity:0},{opacity:1,offset:.3},{opacity:1,offset:.7},{opacity:0}],{delay:440,duration:540,easing:'ease-in-out'}));
+  if(neutral)animations.push(neutral.animate([{opacity:1},{opacity:0,offset:.3},{opacity:0,offset:.7},{opacity:1}],{delay:440,duration:540,easing:'ease-in-out'}));
+  approach.onfinish=()=>setLeaving(true);
+  return()=>{approach.onfinish=null;animations.forEach(animation=>animation.cancel());};
+ },[greeting]);
  useEffect(()=>{
   if(!leaving)return;
   document.documentElement.dataset.contiaFlight='true';reveal.current();
@@ -72,7 +99,7 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
   return()=>{cancelled=true;cancelAnimationFrame(frame);cancelAnimationFrame(waveFrame);animation?.cancel();rotation?.cancel();ledger?.cancel();};
  },[leaving]);
  if(!visible)return null;
- return createPortal(<div ref={overlay} role="dialog" aria-modal="true" tabIndex={-1} className={`contia-welcome${leaving?' is-leaving':''}`} aria-label="Boas-vindas ao Conciliador" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();if(ready)setLeaving(true);}}}>
+ return createPortal(<div ref={overlay} role="dialog" aria-modal="true" tabIndex={-1} className={`contia-welcome${greeting?' is-greeting':''}${leaving?' is-leaving':''}`} aria-label="Boas-vindas ao Conciliador" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();if(ready)setLeaving(true);}}}>
   <svg ref={water} className="contia-water-transition" width="100%" height="100%" aria-hidden="true" focusable="false">
    <defs>
     <mask id={`${waterId}-reveal`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
@@ -97,7 +124,7 @@ export default function ContiaWelcome({onReveal,ready}:{onReveal:()=>void;ready:
    </g>
   </svg>
   <div className="contia-welcome-scene">
-   <div ref={character} className="contia-welcome-character"><ContiaMascot state="idle" activity="idle"/></div>
+   <div ref={character} className="contia-welcome-character"><ContiaMascot state="idle" activity={greeting?'organizing':'idle'}/></div>
    <h1>Conciliador <span>Contábil</span></h1>
    <div className="contia-boot-progress" role="progressbar" aria-label="Carregando o Conciliador" aria-valuemin={0} aria-valuemax={100} aria-valuenow={complete?100:undefined} data-complete={complete}><span/></div>
   </div>
