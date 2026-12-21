@@ -6,6 +6,36 @@ from aden.service import Service
 
 
 class IntercompanyTests(DesktopAPITests):
+    def test_counterpart_can_navigate_to_origin_without_changing_rows(self):
+        created=self.call('save_payment',**self.relation_payload())
+        peer=self.s.entries(self.payer)[0]
+        before=[(row.id,row.revision,row.formulas_json) for company in (self.c,self.payer) for row in self.s.entries(company)]
+        result=self.call('payment',company=self.payer,plan=self.payer_plan,id=peer.id,_open_origin=True)
+        self.assertFalse(result['editable'])
+        self.assertEqual(result['redirect']['id'],created['id'])
+        self.assertEqual((result['redirect']['company'],result['redirect']['plan'],result['redirect']['workbook']),(self.c,self.p,self.b))
+        after=[(row.id,row.revision,row.formulas_json) for company in (self.c,self.payer) for row in self.s.entries(company)]
+        self.assertEqual(before,after)
+        with self.assertRaisesRegex(ValueError,'origem'):self.call('payment',company=self.payer,plan=self.payer_plan,id=peer.id)
+        preview=self.call('payment_preview',company=self.payer,plan=self.payer_plan,id=peer.id,_open_origin=True)
+        self.assertNotIn('redirect',preview)
+        self.assertEqual(preview['id'],peer.id)
+
+    def test_counterpart_navigation_requires_reciprocal_link(self):
+        created=self.call('save_payment',**self.relation_payload());peer=self.s.entries(self.payer)[0]
+        from aden.models import Entry
+        with self.db.Session.begin() as session:
+            source=session.get(Entry,created['id']);metadata=json.loads(source.formulas_json);metadata.pop('intercompany_link');source.formulas_json=json.dumps(metadata)
+        with self.assertRaisesRegex(ValueError,'vínculo'):
+            self.call('payment',company=self.payer,plan=self.payer_plan,id=peer.id,_open_origin=True)
+
+    def test_counterpart_navigation_rejects_deleted_origin(self):
+        created=self.call('save_payment',**self.relation_payload());peer=self.s.entries(self.payer)[0]
+        from aden.models import Entry
+        with self.db.Session.begin() as session:session.get(Entry,created['id']).deleted=True
+        with self.assertRaisesRegex(ValueError,'origem'):
+            self.call('payment',company=self.payer,plan=self.payer_plan,id=peer.id,_open_origin=True)
+
     def relation_payload(self):
         self.payer=self.s.create_company('Empresa Alfa',seed_rules=False)
         self.payer_plan=self.s.plans(self.payer)[0].id

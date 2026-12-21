@@ -253,6 +253,7 @@ function App() {
     planCompany = useRef(0),
     formRef = useRef<HTMLFormElement>(null),
     snapshot = useRef("");
+  const pendingOrigin=useRef<{id:number;company:number;plan:number;workbook:number;company_name:string}|null>(null);
   const activeCompany = companies.find((c) => c.id === company),
     activeBook = books.find((b) => b.id === book);
   const scope = { company, plan };
@@ -373,6 +374,7 @@ function App() {
   useEffect(()=>{if(portfolio==='lumen'&&!company&&lumen.wallet_company_ids.length)setCompany(lumen.wallet_company_ids[0]);},[portfolio,company,lumen.wallet_company_ids]);
   useEffect(() => {
     const token = ++epoch.current;
+    if(pendingOrigin.current&&pendingOrigin.current.company!==company)pendingOrigin.current=null;
     setHighlightedPayment(null);
     planCompany.current=0;
     setPlan(0);
@@ -390,7 +392,9 @@ function App() {
         if (token !== epoch.current) return;
         planCompany.current=company;
         setPlans(rows);
-        setPlan(rows.find(p=>p.external_id)?.id || rows[0]?.id || 0);
+        const requested=pendingOrigin.current;
+        if(requested&&!rows.some(row=>row.id===requested.plan)){pendingOrigin.current=null;setError('O plano do pagamento de origem não está disponível.');}
+        setPlan(requested&&rows.some(row=>row.id===requested.plan)?requested.plan:rows.find(p=>p.external_id)?.id || rows[0]?.id || 0);
       })
       .catch((e) => setError(String(e)));
   }, [company]);
@@ -414,7 +418,9 @@ function App() {
         setBooks(d.workbooks);
         setAccounts(d.accounts);
         setBanks(d.banks);
-        setBook(
+        const requested=pendingOrigin.current;
+        if(requested&&!d.workbooks.some((row:Book)=>row.id===requested.workbook)){pendingOrigin.current=null;setError('A planilha do pagamento de origem não está disponível.');}
+        setBook(requested&&d.workbooks.some((row:Book)=>row.id===requested.workbook)?requested.workbook:
           [...d.workbooks].filter((b: Book) => b.mode === "manual").sort((a:Book,b:Book)=>b.period.localeCompare(a.period)||b.id-a.id)[0]?.id ||
             d.workbooks[0]?.id ||
             0,
@@ -589,13 +595,28 @@ function App() {
     if(editing?.id===id){setPage('form');return;}
     guard(()=>void openEntry(id));
   }
+  useEffect(()=>{
+    const requested=pendingOrigin.current;
+    if(!requested||busy||company!==requested.company||plan!==requested.plan||book!==requested.workbook||!books.some(row=>row.id===requested.workbook))return;
+    pendingOrigin.current=null;
+    notify(`Contrapartida vinculada: abrindo o pagamento de origem em ${requested.company_name}.`);
+    void openEntry(requested.id);
+  },[company,plan,book,books,busy]);
   async function openEntry(id: number) {
     await work("Abrindo pagamento", async () => {
       let timeout:ReturnType<typeof setTimeout>|undefined;
       const d = await Promise.race([
-        api<Payment & {intercompany?: Relation;workbook:number;installment?:InstallmentConfig;fiscal_notes?:any[]}>("payment", { ...scope, id }),
+        api<Payment & {redirect?:{id:number;company:number;plan:number;workbook:number;company_name:string};intercompany?: Relation;workbook:number;installment?:InstallmentConfig;fiscal_notes?:any[]}>("payment", { ...scope, id, _open_origin:true }),
         new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error("O lançamento demorou para responder. Tente abrir novamente; nenhuma alteração foi feita.")),20000);}),
       ]).finally(()=>clearTimeout(timeout));
+      if(d.redirect){
+        if(d.redirect.company===company&&d.redirect.plan===plan)throw new Error('O vínculo do pagamento de origem é inválido.');
+        pendingOrigin.current=d.redirect;
+        setDirty(false);setPage('list');
+        localStorage.setItem('aden.activeCompany',String(d.redirect.company));
+        if(d.redirect.company===company)setPlan(d.redirect.plan);else setCompany(d.redirect.company);
+        return;
+      }
       if (!d.editable) {
         setError(
           "Este grupo foi criado no editor anterior. Consulte-o na listagem; a edição completa ainda está disponível na versão anterior.",

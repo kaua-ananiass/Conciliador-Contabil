@@ -50,6 +50,22 @@ def peers(session, source):
     return rows
 
 
+def opening_destination(service, counterpart):
+    """Resolve a reciprocal link for navigation; never edit the mirrored row."""
+    meta=json.loads(counterpart.formulas_json or '{}')
+    with service.db.Session() as session:
+        source=session.get(Entry,int(meta.get('intercompany_source') or 0))
+        if not source or source.deleted or source.company_id!=meta.get('intercompany_source_company'):
+            raise ValueError('O pagamento de origem desta contrapartida não está disponível.')
+        link=json.loads(source.formulas_json or '{}').get('intercompany_link') or {}
+        if link.get('company')!=counterpart.company_id or str(counterpart.id) not in (link.get('rows') or {}):
+            raise ValueError('O vínculo desta contrapartida mudou. Confira o pagamento de origem.')
+        company=session.get(Company,source.company_id)
+        if not company or not company.active:raise ValueError('A empresa do pagamento de origem está indisponível.')
+        service._plan(session,source.company_id,source.plan_id)
+        return dict(id=source.id,company=source.company_id,plan=source.plan_id,workbook=source.workbook_id,company_name=company.name)
+
+
 def retire(service, session, rows):
     for row in rows:
         service._audit(session, row, '__deleted__', False, True, 'Atualizar vínculo de pagamento entre empresas')

@@ -63,6 +63,9 @@ def get_payment(s,p):
     if e.plan_id!=plan:raise ValueError('Pagamento de outro plano.')
     meta=json.loads(e.formulas_json or '{}');parts=[]
     if meta.get('intercompany_source') and p.get('_preview') is not True:
+        if p.get('_open_origin') is True:
+            from .intercompany import opening_destination
+            return dict(editable=False,redirect=opening_destination(s,e))
         raise ValueError('Esta é uma contrapartida vinculada. Edite ou exclua o pagamento na empresa de origem para atualizar os dois lados.')
     for row in rows:
         rm=json.loads(row.formulas_json or '{}')
