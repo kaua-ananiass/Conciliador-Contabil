@@ -6,7 +6,8 @@ class FiscalSupplierTests(unittest.TestCase):
  def test_supplier_catalog_queries_only_incoming_invoice_sources(self):
   from tests.test_fiscal import fiscal_catalog
   connect,con,cursor=self.fixture()
-  cursor.fetchall.side_effect=[[(101,'Empresa','12345678000190')],fiscal_catalog(),[('F:7','FORNECEDOR DEMONSTRACAO','00123456000100',12)]]
+  catalog=[(table.replace('00219','00101'),column) for table,column in fiscal_catalog()]
+  cursor.fetchall.side_effect=[[(101,'Empresa','12345678000190')],catalog,[('F:7','FORNECEDOR DEMONSTRACAO','00123456000100',12)]]
   result=fiscal_supplier_catalog({},'pw',101,connect=connect)
   query=str(cursor.execute.call_args.args[0])
   self.assertIn("n.sttipo='E'",query)
