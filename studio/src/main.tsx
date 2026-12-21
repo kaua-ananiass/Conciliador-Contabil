@@ -34,6 +34,8 @@ import {
 import { api } from "./api";
 import DocumentInput from "./DocumentInput";
 import PaymentInlinePreview,{PaymentPreviewToggle} from "./PaymentInlinePreview";
+import PaymentReviewButton from "./PaymentReviewButton";
+import "./payment-review.css";
 import FiscalSelectedNotes from "./FiscalSelectedNotes";
 import FiscalSortHeader,{type FiscalSort} from "./FiscalSortHeader";
 import {usePartReorder} from "./usePartReorder";
@@ -591,6 +593,15 @@ function App() {
       setEntries(d.rows);
     }
   }
+  async function reviewPayment(entry:Entry) {
+    const token=epoch.current;
+    try {
+      const result=await api("payment_review",{...scope,id:entry.id,revision:entry.revision,reviewed:!entry.reviewed});
+      if(token!==epoch.current)return;
+      setEntries(current=>current.map(row=>result.ids.includes(row.id)?{...row,reviewed:result.reviewed,revision:result.revisions[String(row.id)]}:row));
+      notify(result.reviewed?'Pagamento conferido.':'Pagamento marcado para revisão.');
+    } catch(error) {if(token===epoch.current)setError(String(error));}
+  }
   function loadEntry(id: number) {
     if(editing?.id===id){setPage('form');return;}
     guard(()=>void openEntry(id));
@@ -992,7 +1003,7 @@ function App() {
                       </thead>
                       <tbody>
                         {visible.map((e) => (
-                          <React.Fragment key={e.id}><tr data-payment-id={e.id} className={[highlightedPayment===e.id?'saved-payment':'',e.installment?'installment-payment':''].join(' ')}>
+                          <React.Fragment key={e.id}><tr data-payment-id={e.id} className={[highlightedPayment===e.id?'saved-payment':'',e.installment?'installment-payment':'',e.reviewed?'reviewed-payment':''].join(' ')}>
                             <td>{isoToDate(e.payment_date || "") || "—"}<small>{e.period?.split('-').reverse().join('/')}</small></td>
                             <td>
                               <button
@@ -1013,18 +1024,7 @@ function App() {
                               {currency(e.amount_cents || 0)}
                             </td>
                             <td>
-                              <span
-                                className={
-                                  "status " + (e.reviewed ? "done" : "")
-                                }
-                              >
-                                {e.reviewed ? (
-                                  <Check size={12} />
-                                ) : (
-                                  <span className="status-dot" />
-                                )}
-                                {e.reviewed ? "Conferido" : "Revisar"}
-                              </span>
+                              <PaymentReviewButton id={e.id} reviewed={e.reviewed} onChange={()=>reviewPayment(e)}/>
                             </td>
                             <td><div className="payment-row-actions"><PaymentPreviewToggle id={e.id} open={expandedPayments.has(e.id)} onToggle={()=>setExpandedPayments(current=>{const next=new Set(current);if(next.has(e.id))next.delete(e.id);else next.add(e.id);return next;})}/>
                               <button

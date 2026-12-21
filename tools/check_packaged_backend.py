@@ -51,7 +51,12 @@ def main():
                        plan=fixture.payer_plan, id=counterpart)
         assert 'redirect' not in preview
         assert len(preview['parts']) == 2
-        print('PASS packaged backend: save, list, origin navigation, reopen and preview; temporary fictional data only.')
+        reviewed = call('payment_review', id=created['id'], revision=opened['revision'], reviewed=False)
+        assert reviewed['reviewed'] is False
+        assert call('payment', id=created['id'])['form']['reviewed'] is False
+        call('payment_review', id=created['id'], revision=reviewed['revisions'][str(created['id'])], reviewed=True)
+        assert call('payment', id=created['id'])['form']['reviewed'] is True
+        print('PASS packaged backend: save, list, origin navigation, reopen, preview and review toggle; temporary fictional data only.')
     finally:
         fixture.tearDown()
 

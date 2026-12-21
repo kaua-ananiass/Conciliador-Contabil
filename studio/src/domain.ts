@@ -57,6 +57,7 @@ export type Entry = {
   amount_cents: number;
   bank_name: string;
   reviewed: boolean;
+  revision?: number;
   group_id: string;
 };
 export const cents = (s: string) => {

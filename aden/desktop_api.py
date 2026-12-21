@@ -219,6 +219,9 @@ def dispatch(s,request):
                 meta['installment']=linked_metadata(s,e)
             result.append({**plain(e),'amount_cents':meta.get('payment_total_cents',e.amount_cents),'description':meta.get('payment_description',e.description),'installment':meta.get('installment')})
         return dict(rows=result,raw_count=len(rows))
+    if action=='payment_review':
+        from .payment_review import set_payment_review
+        return set_payment_review(s,p)
     if action=='payment':return get_payment(s,p)
     if action=='payment_preview':return get_payment(s,{**p,'_preview':True})
     if action=='save_payment':return save_payment(s,p)
