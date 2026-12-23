@@ -877,7 +877,7 @@ function App() {
         <div className="modal-actions"><button className="secondary" onClick={()=>setModal("")}>Cancelar</button><button className="danger" disabled={!!busy||!deleteMonth} onClick={()=>void work("Excluindo mês",async()=>{
           const preview=await api("delete_month_preview",{...scope,period:deleteMonth});
           if(!await confirmNative(`Excluir TODOS os lançamentos de ${deleteMonth.split('-').reverse().join('/')} da empresa selecionada? São ${preview.parts} partidas, incluindo ${preview.external_parts} vinculadas em outras empresas. Os filtros não limitam esta exclusão.`,{title:'Confirmar exclusão do mês completo',kind:'warning'}))return;
-          await api("delete_month",{...scope,period:deleteMonth,revisions:preview.revisions});setModal("");const context=await api('context',scope);setBooks(context.workbooks);setBook(context.workbooks[0]?.id||0);setEntries([]);notify("Lançamentos do mês excluídos.");
+          await api("delete_month",{...scope,period:deleteMonth,revisions:preview.revisions});setModal("");const context=await api('context',scope);setBooks(context.workbooks);const nextBook=context.workbooks[0]?.id||0;setBook(nextBook);setEntries(nextBook?(await api('list',{...scope,workbook:nextBook,all_months:allMonths})).rows:[]);notify("Lançamentos do mês excluídos.");
         })}>Excluir mês completo</button></div>
       </Modal>}
       {exportDialog&&<ExportPaymentsDialog period={activeBook?.period||''} busy={!!busy} onClose={()=>setExportDialog(false)} onExport={selection=>void exportSelection(selection)}/>}
