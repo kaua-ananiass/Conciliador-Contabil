@@ -7,7 +7,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 from sqlalchemy import select
-from .models import Company, Plan, Workbook, Account, Bank, Supplier, Installment, Entry
+from .models import Company, Plan, Workbook, Account, Bank, Supplier, Alias, Installment, Entry
 
 MODELS={'companies':Company,'plans':Plan,'workbooks':Workbook,'accounts':Account,'banks':Bank,
         'suppliers':Supplier,'installments':Installment,'entries':Entry}
@@ -162,6 +162,11 @@ def import_payment(service,p):
                 elif name=='banks':
                     match=session.scalar(select(Bank).where(Bank.company_id==values['company_id'],Bank.plan_id==values['plan_id'],Bank.name==values['name']))
                     if match and any(getattr(match,k)!=values[k] for k in ('bank','agency','number','credit','active')):raise ValueError('A conta pagadora é diferente no destino. Confira o cadastro antes de importar.')
+                elif name=='suppliers':
+                    from .domain import normalize
+                    alias=session.scalar(select(Alias).where(Alias.company_id==values['company_id'],Alias.normalized==normalize(values['name'])))
+                    match=session.get(Supplier,alias.supplier_id) if alias else None
+                    if match and re.sub(r'\D','',match.tax_id or '')!=re.sub(r'\D','',values.get('tax_id') or ''):raise ValueError('O fornecedor possui outro CPF/CNPJ no destino.')
                 elif name=='workbooks':
                     values['mode']='manual'
                     match=session.scalar(select(Workbook).where(Workbook.company_id==values['company_id'],Workbook.plan_id==values['plan_id'],Workbook.name==values['name'],Workbook.period==values['period'],Workbook.mode=='manual'))
@@ -171,6 +176,10 @@ def import_payment(service,p):
                     values['formulas_json']='{}';values['revision']=1;values['origin']='transferencia';values['original_json']=json.dumps({'transfer_package':package_id})
                 if not match:
                     match=model(**values);session.add(match);session.flush()
+                if name=='suppliers':
+                    from .domain import normalize
+                    alias=session.scalar(select(Alias).where(Alias.company_id==match.company_id,Alias.normalized==normalize(match.name)))
+                    if not alias:session.add(Alias(company_id=match.company_id,supplier_id=match.id,name=match.name,normalized=normalize(match.name)))
                 maps[name][source['id']]=match.id
         for source in data['entries']:
             row=session.get(Entry,remap('entries',source['id']));meta=json.loads(source['formulas_json'] or '{}')

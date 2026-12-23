@@ -24,9 +24,12 @@ class PaymentTransferTests(unittest.TestCase):
   opened=self.call('payment',company=result['company'],plan=result['plan'],id=result['id'])
   source=self.f.call('payment',id=saved['id'])
   self.assertEqual(opened['form'],source['form']);self.assertEqual(opened['parts'],source['parts'])
+  edited={'company':result['company'],'plan':result['plan'],'workbook':result['workbook'],'period':'2026-10','id':result['id'],'revisions':opened['revisions'],'form':opened['form'],'parts':opened['parts'],'request_id':__import__('uuid').uuid4().hex}
+  self.call('save_payment',**edited)
   db=Database(self.target)
   try:
    service=Service(db);self.assertEqual({a.code for a in service.account_search(result['company'],result['plan'])},{'81','274','786'})
+   self.assertEqual(len(service.supplier_search(result['company'])),1)
    with self.assertRaisesRegex(ValueError,'já foi importado'):self.call('payment_transfer_import',path=str(self.file),digest=preview['digest'])
    self.assertEqual(len(service.entries(result['company'])),3)
   finally:db.engine.dispose()
