@@ -19,3 +19,10 @@ Parcelamentos ainda sem lançamento também são levados, sem gerar pagamentos f
 A importação identifica parcelas já cadastradas por identidade permanente ou pela chave da empresa/plano, nota, fornecedor, emissão e número da parcela. Assim, uma planilha importada anteriormente não duplica o cronograma. Reimportar a planilha preserva a identidade e as previsões existentes. Dados financeiros ou datas conflitantes interrompem a operação inteira para conferência. A prévia informa o total de parcelas; a conclusão distingue parcelas adicionadas e já existentes.
 
 Validação: 84 testes de transferência, pagamentos, vínculos entre empresas e visibilidade da exportação; compilação TypeScript/Vite aprovada. Os cenários usam bases temporárias e dados fictícios.
+
+
+## Parcelas com identificação antiga repetida
+
+A identificação portátil da parcela é conferida junto com nota, fornecedor, emissão e número da parcela. Cópias equivalentes existentes são reutilizadas, priorizando o vínculo do pagamento já identificado. A importação não apaga cópias antigas nem cria novas. Valores divergentes e vínculos incompatíveis continuam bloqueados, com rollback integral.
+
+Verificado com 50 testes de transferência e teste adicional de cópia antiga equivalente, em dados fictícios temporários.

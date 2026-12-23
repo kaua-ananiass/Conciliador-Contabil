@@ -337,7 +337,8 @@ def import_payment(service,p):
                     from .parcelamentos import record_key
                     identity=identities.get(name,{}).get(str(source['id']))
                     candidates=list(session.scalars(select(Installment).where(Installment.company_id==values['company_id'],Installment.plan_id==values['plan_id'])))
-                    matches=[r for r in candidates if identity_matches(r,name,identity)]
+                    natural_key=record_key(values)
+                    matches=[r for r in candidates if identity_matches(r,name,identity) and record_key({field:getattr(r,field) for field in ('document','supplier_name','issue_date','number')})==natural_key]
                     # Older exports already carried a fiscal invoice identity in the schedule.
                     if not matches:
                         fiscal_key=json_object(values['raw_json']).get('fiscal_record_key')
@@ -346,7 +347,22 @@ def import_payment(service,p):
                     if not matches:
                         natural_key=record_key(values)
                         matches=[r for r in candidates if record_key({field:getattr(r,field) for field in ('document','supplier_name','issue_date','number')})==natural_key]
-                    if len(matches)>1:raise ValueError('Há parcelas repetidas no destino. Confira o parcelamento antes de importar.')
+                    if len(matches)>1:
+                        # Some older schedules copied one portable identity to every month.
+                        # An identity alone must never make different installment numbers collide.
+                        natural_key=record_key(values)
+                        matches=[r for r in matches if record_key({field:getattr(r,field) for field in ('document','supplier_name','issue_date','number')})==natural_key]
+                        if len(matches)>1:
+                            fields=('company_id','plan_id','document','supplier_name','issue_date','invoice_cents','number','total','amount_cents','paid_date','active')
+                            equal=[r for r in matches if all(getattr(r,k)==values[k] for k in fields)]
+                            if len(equal)!=len(matches):raise ValueError('Parcelas correspondentes possuem valores diferentes. Confira o parcelamento antes de importar.')
+                            incoming_ids=[identities.get('entries',{}).get(str(e['id'])) for e in data['entries'] if e.get('installment_id')==source['id']]
+                            linked_ids={e.installment_id for e in session.scalars(select(Entry).where(Entry.installment_id.in_([r.id for r in matches]))) if any(identity_matches(e,'entries',i) for i in incoming_ids if i)}
+                            preferred=[r for r in matches if r.id in linked_ids]
+                            if len(preferred)>1:raise ValueError('Pagamentos existentes apontam para parcelas diferentes. Confira os vínculos antes de importar.')
+                            exact=[r for r in matches if r.record_key==natural_key]
+                            matches=preferred or exact or [min(matches,key=lambda r:r.id)]
+                    if len(matches)>1:raise ValueError('Parcelas correspondentes possuem dados ambíguos. Confira o parcelamento antes de importar.')
                     match=matches[0] if matches else None
                     if match:
                         if match.id in used_installments:raise ValueError('O arquivo contém a mesma parcela mais de uma vez. Confira antes de importar.')
@@ -392,7 +408,8 @@ def import_payment(service,p):
                     if not alias:session.add(Alias(company_id=match.company_id,supplier_id=match.id,name=match.name,normalized=normalize(match.name)))
                 maps[name][source['id']]=match.id
                 if name=='installments':
-                    match.record_key=values['record_key'];used_installments.add(match.id)
+                    if match.id not in reused_installments:match.record_key=values['record_key']
+                    used_installments.add(match.id)
                 if name=='installments' and identity and not identity_matches(match,name,identity):
                     meta=json_object(match.raw_json)
                     if meta.get(IDENTITY_KEY):meta['portable_aliases']=sorted(set(meta.get('portable_aliases') or [])|{identity})

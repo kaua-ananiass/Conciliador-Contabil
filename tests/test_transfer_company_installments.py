@@ -59,6 +59,42 @@ class CompanyInstallmentsTransferTests(unittest.TestCase):
             self.assertEqual({next(p.number for p in parts if p.id==e.installment_id) for e in entries},{1,2})
         finally:db.engine.dispose()
 
+    def test_old_schedule_shared_identity_restores_deleted_payments(self):
+        self.export();first=self.fixture.import_file(self.fixture.file)
+        package,_=read_package(self.fixture.file)
+        identity=next(iter(package['identities']['installments'].values()))
+        db=Database(self.fixture.target)
+        try:
+            with db.Session.begin() as session:
+                for row in session.scalars(select(Installment)):
+                    meta=json.loads(row.raw_json);meta['portable_aliases']=[identity];row.raw_json=json.dumps(meta)
+            for period in ('2026-09','2026-10'):
+                scope=dict(company=first['company'],plan=first['plan'],period=period)
+                preview=self.fixture.call('delete_month_preview',**scope)
+                self.fixture.call('delete_month',**scope,revisions=preview['revisions'])
+            result=self.fixture.call('payment_transfer_import',path=str(self.fixture.file),digest=self.fixture.preview()['digest'],restore_deleted=True)
+            self.assertEqual(result['imported_installments'],0)
+            self.assertEqual(result['reused_installments'],5)
+            self.assertEqual(result['restored_parts'],2)
+            self.assertEqual(len(Service(db).installments(first['company'],first['plan'])),5)
+        finally:db.engine.dispose()
+
+    def test_existing_equivalent_duplicate_does_not_block_or_create_more(self):
+        self.export();first=self.fixture.import_file(self.fixture.file)
+        db=Database(self.fixture.target)
+        try:
+            with db.Session.begin() as session:
+                row=session.scalar(select(Installment).where(Installment.number==1))
+                values={column.name:getattr(row,column.name) for column in Installment.__table__.columns if column.name!='id'}
+                values['record_key']='old-duplicate-key'
+                session.add(Installment(**values))
+            self.export();result=self.fixture.import_file(self.fixture.file)
+            self.assertEqual(result['imported_installments'],0)
+            self.assertEqual(result['reused_installments'],5)
+            self.assertEqual(result['reused_parts'],2)
+            self.assertEqual(len(Service(db).installments(first['company'],first['plan'])),6)
+        finally:db.engine.dispose()
+
     def test_disabled_option_still_includes_linked_contract_only(self):
         result=self.export(False);package,_=read_package(self.fixture.file)
         self.assertEqual(result['installments'],3)
