@@ -128,7 +128,7 @@ def selected_rows(service,p):
 
 
 def export_excel_selection(service,p):
-    from .excel_io import write_ledger
+    from .excel_io import write_ledger,compact_ledger_rows
     from .models import ImportBatch
     rows=selected_rows(service,p);path=Path(p['path']).resolve()
     if path.suffix.lower()!='.xlsx':raise ValueError('Use a extensão .xlsx.')
@@ -139,8 +139,9 @@ def export_excel_selection(service,p):
     issues=service.validate(int(p['company']),rows)
     if issues and p.get('allow_pending') is not True:raise ValueError(f'{len(issues)} lançamento(s) com pendências. Autorize a exportação com pendências para continuar.')
     write_ledger(path,rows)
-    path.with_suffix('.conferencia.json').write_text(json.dumps(dict(company_id=int(p['company']),periods=sorted({row.period for row in rows}),rows=len(rows),pending=issues,authorized_pending=p.get('allow_pending') is True),ensure_ascii=False,indent=2),encoding='utf-8')
-    return dict(path=str(path),rows=len(rows))
+    exported_count=len(compact_ledger_rows(rows))
+    path.with_suffix('.conferencia.json').write_text(json.dumps(dict(company_id=int(p['company']),periods=sorted({row.period for row in rows}),rows=exported_count,source_parts=len(rows),pending=issues,authorized_pending=p.get('allow_pending') is True),ensure_ascii=False,indent=2),encoding='utf-8')
+    return dict(path=str(path),rows=exported_count,source_parts=len(rows))
 
 
 def serialize(row, name):
@@ -150,12 +151,24 @@ def serialize(row, name):
 def export_payment(service,p):
     from .desktop_api import scope,payment_rows
     company,plan,_=scope(service,p)
+    include_installments=p.get('include_company_installments') is True
+    if include_installments and p.get('range')!='all':
+        raise ValueError('Para incluir todos os parcelamentos da empresa, escolha todos os meses.')
     if p.get('range'):
         initial=selected_rows(service,p);anchor=initial[0]
     else:anchor,initial=payment_rows(service,company,p['id'])
     if anchor.plan_id!=plan:raise ValueError('Pagamento de outro plano.')
     with service.db.Session.begin() as session:
         session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+        company_installments=[]
+        if include_installments:
+            company_installments=list(session.scalars(select(Installment).where(Installment.company_id==company).order_by(Installment.id).limit(MAX_ROWS+1)))
+            if len(company_installments)>MAX_ROWS:raise ValueError('A empresa excede 100 mil parcelas. Exporte um conjunto menor.')
+            # Bring only recorded payments linked to these schedules, including other
+            # plans/months of this company. No payment is generated from a forecast.
+            linked=list(session.scalars(select(Entry).where(Entry.company_id==company,Entry.deleted==False,
+                Entry.installment_id.in_(select(Installment.id).where(Installment.company_id==company))).order_by(Entry.id).limit(MAX_ROWS+1)))
+            selected={row.id:row for row in initial};selected.update({row.id:row for row in linked});initial=list(selected.values())
         rows={};pending=[row.id for row in initial]
         while pending:
             identifier=int(pending.pop())
@@ -172,17 +185,24 @@ def export_payment(service,p):
         plans={row.plan_id for row in rows.values()};companies={row.company_id for row in rows.values()}
         books={row.workbook_id for row in rows.values() if row.workbook_id}
         suppliers={row.supplier_id for row in rows.values() if row.supplier_id}
-        installments={row.installment_id for row in rows.values() if row.installment_id}
+        installments={row.installment_id for row in rows.values() if row.installment_id}|{row.id for row in company_installments}
         # Include the complete schedule of each linked invoice, not unrelated payments.
-        for identifier in list(installments):
+        complete_contracts=set()
+        for identifier in sorted(installments-{row.id for row in company_installments}):
             ins=session.get(Installment,identifier)
+            contract=(ins.company_id,ins.plan_id,ins.document,ins.supplier_name,ins.issue_date)
+            if contract in complete_contracts:continue
+            complete_contracts.add(contract)
             installments.update(session.scalars(select(Installment.id).where(Installment.company_id==ins.company_id,Installment.plan_id==ins.plan_id,Installment.document==ins.document,Installment.supplier_name==ins.supplier_name,Installment.issue_date==ins.issue_date)))
+        if len(installments)>MAX_ROWS:raise ValueError('O conjunto excede 100 mil parcelas. Exporte um conjunto menor.')
+        schedule=[session.get(Installment,i) for i in sorted(installments)]
+        plans.update(row.plan_id for row in schedule);companies.update(row.company_id for row in schedule)
         objects={'companies':[session.get(Company,i) for i in sorted(companies)],'plans':[session.get(Plan,i) for i in sorted(plans)],
                  'workbooks':[session.get(Workbook,i) for i in sorted(books)],
                  'accounts':list(session.scalars(select(Account).where(Account.plan_id.in_(plans)).order_by(Account.id))),
                  'banks':list(session.scalars(select(Bank).where(Bank.plan_id.in_(plans),Bank.name.in_({row.bank_name for row in rows.values()})))),
                  'suppliers':[session.get(Supplier,i) for i in sorted(suppliers)],
-                 'installments':[session.get(Installment,i) for i in sorted(installments)],'entries':[rows[i] for i in sorted(rows)]}
+                 'installments':schedule,'entries':[rows[i] for i in sorted(rows)]}
         roots=[]
         for row in initial:
             meta=json.loads(row.formulas_json or '{}')
@@ -191,6 +211,7 @@ def export_payment(service,p):
             roots.append(row.id)
         identities={name:{str(row.id):portable_identity(row,name,create=True) for row in objects[name]} for name in ('entries','installments')}
         package={'format':'conciliador-payment','version':3,'identities':identities,'roots':roots or [anchor.id],'package_id':str(uuid.uuid4()),'created_at':datetime.now().isoformat(),
+                 'include_company_installments':include_installments,
                  'root':anchor.id,'data':{name:[serialize(row,name) for row in values] for name,values in objects.items()}}
     raw=json.dumps(package,ensure_ascii=False,indent=2).encode('utf-8')
     if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 100 MB. Exporte um período menor.')
@@ -202,7 +223,7 @@ def export_payment(service,p):
         temp.write_bytes(raw);os.replace(temp,path)
     finally:
         if temp.exists():temp.unlink()
-    return {'path':str(path),'parts':len(rows),'companies':len(companies),'payments':len(package['roots'])}
+    return {'path':str(path),'parts':len(rows),'companies':len(companies),'payments':len(package['roots']),'installments':len(installments),'include_company_installments':include_installments}
 
 
 def read_package(path):
@@ -261,7 +282,7 @@ def preview_payment(service,p):
     package,digest=read_package(p['path']);data=package['data'];root=next(row for row in data['entries'] if row['id']==package['root'])
     meta=json.loads(root['formulas_json'] or '{}')
     return dict(digest=digest,companies=[c['name'] for c in data['companies']],supplier=root['supplier_name'],document=meta.get('payment_document',root['document']),
-                period=root['period'],periods=sorted({row['period'] for row in data['entries']}),payments=len(package.get('roots',[package['root']])),parts=len(data['entries']),accounts=len(data['accounts']),installments=len(data['installments']))
+                period=root['period'],periods=sorted({row['period'] for row in data['entries']}),payments=len(package.get('roots',[package['root']])),parts=len(data['entries']),accounts=len(data['accounts']),installments=len(data['installments']),include_company_installments=package.get('include_company_installments') is True)
 
 
 def import_payment(service,p):
@@ -269,7 +290,7 @@ def import_payment(service,p):
     if digest!=p.get('digest'):raise ValueError('O arquivo mudou. Confira a prévia novamente.')
     data=package['data'];package_id=package['package_id'];maps={name:{} for name in MODELS}
     identities=package.get('identities',{}) if package['version']==3 else {}
-    reused=set();existing_entries=None;used_entries=set()
+    reused=set();reused_installments=set();used_installments=set();existing_entries=None;used_entries=set()
     def remap(name,identifier):return maps[name][identifier] if identifier is not None else None
     with service.db.Session.begin() as session:
         session.connection().exec_driver_sql('BEGIN IMMEDIATE')
@@ -313,6 +334,7 @@ def import_payment(service,p):
                     values['mode']='manual'
                     match=session.scalar(select(Workbook).where(Workbook.company_id==values['company_id'],Workbook.plan_id==values['plan_id'],Workbook.name==values['name'],Workbook.period==values['period'],Workbook.mode=='manual'))
                 elif name=='installments':
+                    from .parcelamentos import record_key
                     identity=identities.get(name,{}).get(str(source['id']))
                     candidates=list(session.scalars(select(Installment).where(Installment.company_id==values['company_id'],Installment.plan_id==values['plan_id'])))
                     matches=[r for r in candidates if identity_matches(r,name,identity)]
@@ -321,13 +343,27 @@ def import_payment(service,p):
                         fiscal_key=json_object(values['raw_json']).get('fiscal_record_key')
                         if fiscal_key:
                             matches=[r for r in candidates if json_object(r.raw_json).get('fiscal_record_key')==fiscal_key and r.number==values['number'] and r.document==values['document'] and r.supplier_name==values['supplier_name'] and r.issue_date==values['issue_date']]
+                    if not matches:
+                        natural_key=record_key(values)
+                        matches=[r for r in candidates if record_key({field:getattr(r,field) for field in ('document','supplier_name','issue_date','number')})==natural_key]
                     if len(matches)>1:raise ValueError('Há parcelas repetidas no destino. Confira o parcelamento antes de importar.')
                     match=matches[0] if matches else None
+                    if match:
+                        if match.id in used_installments:raise ValueError('O arquivo contém a mesma parcela mais de uma vez. Confira antes de importar.')
+                        reused_installments.add(match.id)
                     if match and any(getattr(match,k)!=values[k] for k in ('company_id','plan_id','document','supplier_name','issue_date','invoice_cents','number','total','amount_cents','paid_date','active')):
                         raise ValueError('Uma parcela já existente foi alterada. Confira antes de importar; nenhum registro foi duplicado.')
-                    values['record_key']='transfer-'+package_id+'-'+str(source['id'])
+                    values['record_key']=record_key(values)
                     if not match:
                         meta=json_object(values['raw_json']);meta[IDENTITY_KEY]=identity or str(uuid.uuid4());values['raw_json']=json.dumps(meta,ensure_ascii=False)
+                    else:
+                        previous=json_object(match.raw_json);incoming=json_object(values['raw_json'])
+                        if previous.get('scheduled_date') and incoming.get('scheduled_date') and previous['scheduled_date']!=incoming['scheduled_date']:
+                            raise ValueError('Uma parcela já existente possui outra data prevista. Confira antes de importar; nenhum registro foi duplicado.')
+                        for key,value in incoming.items():
+                            if key not in (IDENTITY_KEY,'portable_aliases') and (key not in previous or previous[key] is None):previous[key]=value
+                        match.raw_json=json.dumps(previous,ensure_ascii=False)
+                        if not match.notes:match.notes=values['notes']
                 elif name=='entries':
                     if existing_entries is None:existing_entries=list(session.scalars(select(Entry)))
                     identity=identities.get(name,{}).get(str(source['id']))
@@ -352,6 +388,8 @@ def import_payment(service,p):
                     alias=session.scalar(select(Alias).where(Alias.company_id==match.company_id,Alias.normalized==normalize(match.name)))
                     if not alias:session.add(Alias(company_id=match.company_id,supplier_id=match.id,name=match.name,normalized=normalize(match.name)))
                 maps[name][source['id']]=match.id
+                if name=='installments':
+                    match.record_key=values['record_key'];used_installments.add(match.id)
                 if name=='installments' and identity and not identity_matches(match,name,identity):
                     meta=json_object(match.raw_json)
                     if meta.get(IDENTITY_KEY):meta['portable_aliases']=sorted(set(meta.get('portable_aliases') or [])|{identity})
@@ -383,4 +421,5 @@ def import_payment(service,p):
             service._audit(session,row,'__transfer_reused__' if row.id in reused else '__imported__',None,package_id,'Partida existente preservada' if row.id in reused else 'Importação de arquivo portátil de lançamento')
         root=session.get(Entry,remap('entries',package['root']))
         return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']),
-                    imported_parts=len(data['entries'])-len(reused),reused_parts=len(reused),payments=len(package.get('roots',[package['root']])))
+                    imported_parts=len(data['entries'])-len(reused),reused_parts=len(reused),payments=len(package.get('roots',[package['root']])),
+                    imported_installments=len(data['installments'])-len(reused_installments),reused_installments=len(reused_installments))

@@ -825,13 +825,13 @@ function App() {
       const path=await saveFile({defaultPath:`Pagamentos-${selection.period||'todos'}.${extension}`,filters:[{name:portable?'Conciliador':'Excel',extensions:[extension]}]});
       if(!path)return;
       const action=portable?'payment_transfer_export':'payment_export_excel';
-      const payload={...scope,range:selection.range,period:selection.period,path};
+      const payload={...scope,range:selection.range,period:selection.period,path,include_company_installments:portable&&selection.includeCompanyInstallments};
       try{await api(action,payload);}
       catch(error){
         if(!portable&&String(error).includes('pend')&&await confirmNative(String(error),{title:'Exportar com pendências?',kind:'warning'}))await api(action,{...payload,allow_pending:true});
         else throw error;
       }
-      setExportDialog(false);notify(portable?'Arquivo do Conciliador salvo com os pagamentos do período.':'Planilha Excel exportada.');
+      setExportDialog(false);notify(portable?selection.includeCompanyInstallments?'Arquivo salvo com os lançamentos e todos os parcelamentos da empresa.':'Arquivo do Conciliador salvo com os pagamentos do período.':'Planilha Excel exportada.');
     });
   }
   async function exportPortablePayment(id:number){
@@ -846,7 +846,7 @@ function App() {
       const preview=await api('payment_transfer_preview',{path});
       const periods=preview.periods||[preview.period];
       const periodLabel=periods.length>1?`${periods[0]} até ${periods[periods.length-1]} (${periods.length} meses)`:periods[0];
-      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\n${preview.payments||1} pagamento(s) · ${preview.parts} partidas\nPeríodo: ${periodLabel}\n${preview.accounts} contas · ${preview.installments} parcelas\n\n${(preview.payments||1)===1?`Fornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\n\n`:''}Importar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
+      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\n${preview.payments||1} pagamento(s) · ${preview.parts} partidas\nPeríodo: ${periodLabel}\n${preview.accounts} contas · ${preview.installments} parcelas${preview.include_company_installments?'\nInclui todos os parcelamentos da empresa e os pagamentos vinculados.':''}\n\n${(preview.payments||1)===1?`Fornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\n\n`:''}Importar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
       const result=await api('payment_transfer_import',{path,digest:preview.digest});
       pendingOrigin.current={...result,company_name:preview.companies.join(', '),list_only:result.payments>1};
       await boot();setAllMonths(true);setPage('list');
@@ -854,9 +854,10 @@ function App() {
       if(company!==result.company)setCompany(result.company);
       else if(plan!==result.plan)setPlan(result.plan);
       else setBook(result.workbook);
-      notify(result.reused_parts>0
+      const installmentsSummary=preview.include_company_installments?` ${result.imported_installments||0} parcelas adicionadas · ${result.reused_installments||0} já cadastradas preservadas.`:'';
+      notify((result.reused_parts>0
         ? `${result.imported_parts} partidas adicionadas · ${result.reused_parts} já existentes preservadas, sem duplicar.`
-        : 'Lançamento importado com as partidas e contas.');
+        : 'Lançamento importado com as partidas e contas.')+installmentsSummary);
     });
   }
   const invalidDateRange=!!(dateFrom&&dateTo&&dateFrom>dateTo);

@@ -4,6 +4,7 @@ from copy import copy
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from openpyxl import load_workbook,Workbook
 from openpyxl.styles import Font,PatternFill,Alignment
 from openpyxl.worksheet.table import Table,TableStyleInfo
@@ -90,8 +91,36 @@ def read_ledger(path,period=None):
         return {'rows':rows,'sheets':sheets,'issues':issues,'hash':hashlib.sha256(path.read_bytes()).hexdigest()}
     finally:formula_book.close();value_book.close()
 
+def compact_ledger_rows(entries):
+    """Present a simple D/C pair as one Excel row; never modify stored entries."""
+    entries=list(entries);groups={};replacements={};removed=set()
+    for index,entry in enumerate(entries):
+        if not entry.group_id:continue
+        key=tuple(getattr(entry,field,None) for field in ('company_id','plan_id','workbook_id','period','group_id'))
+        groups.setdefault(key,[]).append((index,entry))
+    common=('payment_date','supplier_name','description','history','document','bank_name')
+    for items in groups.values():
+        # Multiple accounts require their own rows; do not invent allocation pairs.
+        if len(items)!=2:continue
+        (first_index,first),(second_index,second)=items
+        if type(first.amount_cents) is not int or first.amount_cents<=0 or first.amount_cents!=second.amount_cents:continue
+        first_debit=bool(first.debit) and not first.credit;first_credit=bool(first.credit) and not first.debit
+        second_debit=bool(second.debit) and not second.credit;second_credit=bool(second.credit) and not second.debit
+        if not (first_debit and second_credit or first_credit and second_debit):continue
+        if any(getattr(first,field)!=getattr(second,field) for field in common):continue
+        meta_first=json.loads(first.formulas_json or '{}');meta_second=json.loads(second.formulas_json or '{}')
+        if (bool(meta_first.get('history_auto')),meta_first.get('history'))!=(bool(meta_second.get('history_auto')),meta_second.get('history')):continue
+        fields=(*common,'id','amount_cents','group_id','formulas_json')
+        values={field:getattr(first,field) for field in fields}
+        values.update({field:getattr(first,field,None) for field in ('company_id','plan_id','workbook_id','period')})
+        values.update(debit=first.debit or second.debit,credit=first.credit or second.credit,
+            installment_id=getattr(first,'installment_id',None) or getattr(second,'installment_id',None))
+        replacements[first_index]=SimpleNamespace(**values);removed.add(second_index)
+    return [replacements.get(index,entry) for index,entry in enumerate(entries) if index not in removed]
+
+
 def write_ledger(path,entries,template=None):
-    entries=list(entries)
+    entries=compact_ledger_rows(entries)
     color_styles=entry_color_styles(entries)
     destination=Path(path).resolve()
     if template and destination==Path(template).resolve():raise ValueError('Escolha um destino diferente do modelo original.')

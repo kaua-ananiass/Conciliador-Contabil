@@ -10,4 +10,12 @@ Arquivos anteriores continuam aceitos. Quando conservam o identificador do pagam
 
 Use a versão corrigida nos dois computadores e gere novamente os arquivos de exportação para obter as identificações permanentes. Não houve limpeza automática de duplicações já gravadas anteriormente nas bases operacionais.
 
+## Todos os parcelamentos da empresa
+
+Em **Exportar → Arquivo do Conciliador → Todos os meses**, a opção **Incluir todos os parcelamentos da empresa** fica marcada por padrão e pode ser desmarcada. Ela inclui todos os parcelamentos cadastrados da empresa selecionada, em todos os seus planos, com valores, número/total de parcelas, datas de pagamento existentes, previsões cadastradas, observações e metadados. Também inclui os pagamentos já registrados vinculados a essas parcelas, seus meses/planilhas e as dependências entre empresas. Não inclui parcelamentos sem relação de outras empresas.
+
+Parcelamentos ainda sem lançamento também são levados, sem gerar pagamentos futuros. Se a opção estiver desligada, continuam sendo exportados os cronogramas completos dos parcelamentos vinculados aos pagamentos selecionados, como antes. Excel, mês isolado e ano não ativam a inclusão geral de parcelamentos.
+
+A importação identifica parcelas já cadastradas por identidade permanente ou pela chave da empresa/plano, nota, fornecedor, emissão e número da parcela. Assim, uma planilha importada anteriormente não duplica o cronograma. Reimportar a planilha preserva a identidade e as previsões existentes. Dados financeiros ou datas conflitantes interrompem a operação inteira para conferência. A prévia informa o total de parcelas; a conclusão distingue parcelas adicionadas e já existentes.
+
 Validação: 84 testes de transferência, pagamentos, vínculos entre empresas e visibilidade da exportação; compilação TypeScript/Vite aprovada. Os cenários usam bases temporárias e dados fictícios.

@@ -248,7 +248,9 @@ def dispatch(s,request):
         if not book:raise ValueError('Planilha inválida.')
         rows=s.entries(c,book.period,workbook_id=book.id);path=Path(p['path'])
         if path.suffix.lower()!='.xlsx':raise ValueError('Escolha um arquivo .xlsx.')
-        s.export(c,book.period,path,p.get('allow_pending') is True,entry_ids=[e.id for e in rows]);return dict(path=str(path),rows=len(rows))
+        s.export(c,book.period,path,p.get('allow_pending') is True,entry_ids=[e.id for e in rows])
+        from .excel_io import compact_ledger_rows
+        return dict(path=str(path),rows=len(compact_ledger_rows(rows)),source_parts=len(rows))
     if action=='delete':
         e,rows=payment_rows(s,c,p['id'])
         if json.loads(e.formulas_json or '{}').get('intercompany_source'):

@@ -138,6 +138,13 @@ class InstallmentsMixin:
             for data in records:
                 item=s.scalar(select(Installment).where(Installment.company_id==company,Installment.plan_id==plan,Installment.record_key==data['record_key']))
                 if item and item.edited:report['preserved']+=1;continue
+                if item:
+                    # Updating the spreadsheet must not replace the permanent identity
+                    # used by portable exports and create duplicates on another PC.
+                    previous=json.loads(item.raw_json or '{}');metadata=json.loads(data['raw_json'] or '{}')
+                    for field in ('portable_identity','portable_aliases','scheduled_date','fiscal_record_key','fiscal_company_code'):
+                        if field in previous:metadata[field]=previous[field]
+                    data['raw_json']=json.dumps(metadata,ensure_ascii=False)
                 if item:report['updated']+=1
                 else:item=Installment(company_id=company,plan_id=plan);s.add(item);report['imported']+=1
                 for key,value in data.items():setattr(item,key,value)

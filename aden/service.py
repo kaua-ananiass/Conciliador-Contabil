@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import select,func
 from .models import Company,Plan,Account,Supplier,Alias,Bank,Entry,Rule,Decision,ImportBatch,Workbook,BankRule,Installment
 from .domain import normalize,text,money,parse_date,validate_period,operation_type,compose_history,br_money
-from .excel_io import read_ledger,write_ledger,read_catalog
+from .excel_io import read_ledger,write_ledger,read_catalog,compact_ledger_rows
 from .parcelamentos import InstallmentsMixin,document_matches
 from .history_suggestions import HistorySuggestionsMixin
 from .installment_sync import InstallmentSyncMixin
@@ -698,5 +698,5 @@ class Service(InstallmentsMixin,HistorySuggestionsMixin,InstallmentSyncMixin):
         if issues and not allow_pending:raise ValueError(f'{len(issues)} lançamento(s) com pendências. Confira a validação ou autorize uma exportação de pendências.')
         result=write_ledger(path,rows,template or self.template(company,period))
         report=Path(path).with_suffix('.conferencia.json')
-        report.write_text(json.dumps({'company_id':company,'period':period,'rows':len(rows),'pending':issues,'authorized_pending':allow_pending},ensure_ascii=False,indent=2),encoding='utf-8')
+        report.write_text(json.dumps({'company_id':company,'period':period,'rows':len(compact_ledger_rows(rows)),'source_parts':len(rows),'pending':issues,'authorized_pending':allow_pending},ensure_ascii=False,indent=2),encoding='utf-8')
         return result
