@@ -234,6 +234,44 @@ class PaymentTransferTests(unittest.TestCase):
   self.assertEqual(len(self.f.s.entries(self.f.c)),3)
   self.assertEqual(len(self.f.s.entries(self.f.payer)),1)
 
+ def test_old_deleted_payment_versions_do_not_block_restore(self):
+  from sqlalchemy import select
+  from aden.models import Entry
+  self.export();first=self.import_file(self.file)
+  db=Database(self.target)
+  try:
+   with db.Session.begin() as session:
+    rows=list(session.scalars(select(Entry)))
+    for row in rows:
+     row.deleted=True;row.original_json='{}'
+     values={column.name:getattr(row,column.name) for column in Entry.__table__.columns if column.name!='id'}
+     values['group_id']='old-deleted-copy';session.add(Entry(**values))
+   restored=self.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'],restore_deleted=True)
+   self.assertEqual(restored['restored_parts'],3)
+   self.assertEqual(restored['imported_parts'],0)
+   self.assertEqual(len(Service(db).entries(first['company'])),3)
+   with db.Session() as session:self.assertEqual(len(list(session.scalars(select(Entry)))),6)
+  finally:db.engine.dispose()
+
+ def test_deleted_copies_with_same_portable_identity_do_not_block_restore(self):
+  from sqlalchemy import select
+  from aden.models import Entry
+  self.export();first=self.import_file(self.file)
+  db=Database(self.target)
+  try:
+   with db.Session.begin() as session:
+    rows=list(session.scalars(select(Entry)))
+    for row in rows:
+     row.deleted=True
+     values={column.name:getattr(row,column.name) for column in Entry.__table__.columns if column.name!='id'}
+     values['group_id']='old-deleted-copy';session.add(Entry(**values))
+   restored=self.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'],restore_deleted=True)
+   self.assertEqual(restored['restored_parts'],3)
+   self.assertEqual(restored['imported_parts'],0)
+   self.assertEqual(len(Service(db).entries(first['company'])),3)
+   with db.Session() as session:self.assertEqual(len(list(session.scalars(select(Entry)))),6)
+  finally:db.engine.dispose()
+
  def test_deleted_month_can_be_restored_from_same_file_without_duplicates(self):
   self.export(linked=True);result=self.import_file(self.file)
   scope=dict(company=result['company'],plan=result['plan'])

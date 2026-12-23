@@ -26,3 +26,8 @@ Validação: 84 testes de transferência, pagamentos, vínculos entre empresas e
 A identificação portátil da parcela é conferida junto com nota, fornecedor, emissão e número da parcela. Cópias equivalentes existentes são reutilizadas, priorizando o vínculo do pagamento já identificado. A importação não apaga cópias antigas nem cria novas. Valores divergentes e vínculos incompatíveis continuam bloqueados, com rollback integral.
 
 Verificado com 50 testes de transferência e teste adicional de cópia antiga equivalente, em dados fictícios temporários.
+
+
+## Versões excluídas de pagamentos antigos
+
+A busca legada por identificador da solicitação distingue pagamentos ativos de versões excluídas. A restauração seleciona um grupo completo equivalente ao arquivo, conferindo todas as contas, valores, datas, documentos e vínculos de cada partida. As outras versões excluídas permanecem excluídas. A mesma resolução cobre cópias com identificação portátil repetida.

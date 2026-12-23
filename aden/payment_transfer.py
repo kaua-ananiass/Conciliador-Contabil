@@ -70,6 +70,30 @@ def equivalent_entry(row,values):
     return all(getattr(row,k)==values[k] for k in fields)
 
 
+def existing_payment_root(roots,origin,data,existing,maps):
+    if len(roots)<2:return roots[0] if roots else None
+    active=[r for r in roots if not r.deleted]
+    if len(active)==1:return active[0]
+    candidates=active or roots
+    sources=sorted((r for r in data['entries'] if r['company_id']==origin['company_id'] and r['group_id']==origin['group_id']),key=lambda r:r['id'])
+    compatible=[]
+    for root in candidates:
+        targets=sorted((r for r in existing if r.company_id==root.company_id and r.group_id==root.group_id),key=lambda r:r.id)
+        if len(targets)!=len(sources):continue
+        agrees=True
+        for row,source in zip(targets,sources):
+            values=dict(source)
+            for field,name in (('company_id','companies'),('plan_id','plans'),('workbook_id','workbooks'),('supplier_id','suppliers'),('installment_id','installments')):
+                if values.get(field) is not None:values[field]=maps[name][values[field]]
+            if isinstance(values.get('payment_date'),str):values['payment_date']=date.fromisoformat(values['payment_date'])
+            if not equivalent_entry(row,values):agrees=False;break
+        if agrees:compatible.append(root)
+    if not compatible:raise ValueError('As versões anteriores deste pagamento possuem dados diferentes do arquivo. Confira antes de importar.')
+    if active and len(compatible)!=len(active):raise ValueError('Existem pagamentos ativos divergentes com a mesma identificação. Confira antes de importar.')
+    # Reuse one complete matching group; old deleted revisions remain deleted.
+    return min(compatible,key=lambda r:r.id)
+
+
 def legacy_entry_match(source,data,existing,maps,values):
     """Old files retain payment request UUIDs and reciprocal intercompany links.
 
@@ -81,9 +105,8 @@ def legacy_entry_match(source,data,existing,maps,values):
         roots=[row for row in existing if row.company_id==values['company_id'] and row.plan_id==values['plan_id']
                and json_object(row.formulas_json).get('payment_request_id')==request
                and json_object(row.formulas_json).get('payment_root')]
-        if len(roots)>1:raise ValueError('Há pagamentos repetidos no destino. Revise as duplicações existentes antes de importar.')
-        if not roots:return None
-        root=roots[0]
+        root=existing_payment_root(roots,source,data,existing,maps)
+        if root is None:return None
         targets=sorted((r for r in existing if r.company_id==root.company_id and r.group_id==root.group_id),key=lambda r:r.id)
         origins=sorted((r for r in data['entries'] if r['company_id']==source['company_id'] and r['group_id']==source['group_id']),key=lambda r:r['id'])
         if len(targets)!=len(origins):raise ValueError('O pagamento já existente possui outras partidas. Confira antes de importar.')
@@ -96,9 +119,9 @@ def legacy_entry_match(source,data,existing,maps,values):
                and row.plan_id==maps['plans'][origin['plan_id']]
                and json_object(row.formulas_json).get('payment_request_id')==request
                and json_object(row.formulas_json).get('payment_root')]
-        if len(roots)>1:raise ValueError('Há pagamentos repetidos no destino. Revise as duplicações existentes antes de importar.')
-        if roots:
-            root=roots[0];link=json_object(root.formulas_json).get('intercompany_link') or {}
+        root=existing_payment_root(roots,origin,data,existing,maps)
+        if root is not None:
+            link=json_object(root.formulas_json).get('intercompany_link') or {}
             peers=[r for r in existing if str(r.id) in link.get('rows',{})
                    and json_object(r.formulas_json).get('intercompany_source')==root.id
                    and json_object(r.formulas_json).get('intercompany_source_company')==root.company_id]
@@ -384,7 +407,10 @@ def import_payment(service,p):
                     if existing_entries is None:existing_entries=list(session.scalars(select(Entry)))
                     identity=identities.get(name,{}).get(str(source['id']))
                     matches=[r for r in existing_entries if identity_matches(r,name,identity)]
-                    if len(matches)>1:raise ValueError('Há partidas repetidas no destino. Confira antes de importar.')
+                    if len(matches)>1:
+                        chosen=legacy_entry_match(source,data,existing_entries,maps,values)
+                        if chosen is None or chosen.id not in {r.id for r in matches}:raise ValueError('As partidas correspondentes possuem vínculos incompatíveis. Confira antes de importar.')
+                        matches=[chosen]
                     match=matches[0] if matches else legacy_entry_match(source,data,existing_entries,maps,values)
                     if not match and not json_object(source['formulas_json']).get('payment_request_id') and not json_object(source['formulas_json']).get('intercompany_source'):
                         ambiguous=[r for r in existing_entries if json_object(r.original_json).get('transfer_package') and equivalent_entry(r,values)]
