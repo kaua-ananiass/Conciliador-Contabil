@@ -224,6 +224,33 @@ class PaymentTransferTests(unittest.TestCase):
     self.assertEqual(session.get(Entry,identifier).document,'EDITADO-NO-DESTINO')
   finally:db.engine.dispose()
 
+ def test_restore_deleted_export_into_original_database(self):
+  self.export(linked=True)
+  preview=self.f.call('delete_month_preview')
+  self.f.call('delete_month',revisions=preview['revisions'])
+  result=self.f.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'],restore_deleted=True)
+  self.assertEqual(result['restored_parts'],4)
+  self.assertEqual(result['imported_parts'],0)
+  self.assertEqual(len(self.f.s.entries(self.f.c)),3)
+  self.assertEqual(len(self.f.s.entries(self.f.payer)),1)
+
+ def test_deleted_month_can_be_restored_from_same_file_without_duplicates(self):
+  self.export(linked=True);result=self.import_file(self.file)
+  scope=dict(company=result['company'],plan=result['plan'])
+  preview=self.call('delete_month_preview',**scope,period='2026-10')
+  self.call('delete_month',**scope,period='2026-10',revisions=preview['revisions'])
+  db=Database(self.target)
+  try:self.assertEqual(Service(db).workbooks(result['company'],result['plan']),[])
+  finally:db.engine.dispose()
+  restored=self.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'],restore_deleted=True)
+  self.assertEqual(restored['restored_parts'],4)
+  self.assertEqual(restored['imported_parts'],0)
+  opened=self.call('payment',**scope,id=restored['id'])
+  self.assertEqual(len(opened['parts']),3)
+  with self.assertRaisesRegex(ValueError,'duplicado'):
+   self.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'],restore_deleted=True)
+  self.call('delete',**scope,workbook=restored['workbook'],id=restored['id'],revisions=opened['revisions'])
+
  def test_deleted_entry_is_not_silently_recreated(self):
   self.export();result=self.import_file(self.file)
   opened=self.call('payment',company=result['company'],plan=result['plan'],id=result['id'])

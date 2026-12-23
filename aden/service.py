@@ -47,7 +47,7 @@ class Service(InstallmentsMixin,HistorySuggestionsMixin,InstallmentSyncMixin):
 
     def workbooks(self,company,plan,period=None):
         with self.db.Session() as s:
-            q=select(Workbook).where(Workbook.company_id==company,Workbook.plan_id==plan)
+            q=select(Workbook).where(Workbook.company_id==company,Workbook.plan_id==plan,Workbook.mode!='excluded')
             if period:q=q.where(Workbook.period==period)
             return list(s.scalars(q.order_by(Workbook.period.desc(),Workbook.id.desc())))
 

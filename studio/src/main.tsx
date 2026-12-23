@@ -847,8 +847,8 @@ function App() {
       const preview=await api('payment_transfer_preview',{path});
       const periods=preview.periods||[preview.period];
       const periodLabel=periods.length>1?`${periods[0]} até ${periods[periods.length-1]} (${periods.length} meses)`:periods[0];
-      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\n${preview.payments||1} pagamento(s) · ${preview.parts} partidas\nPeríodo: ${periodLabel}\n${preview.accounts} contas · ${preview.installments} parcelas${preview.include_company_installments?'\nInclui todos os parcelamentos da empresa e os pagamentos vinculados.':''}\n\n${(preview.payments||1)===1?`Fornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\n\n`:''}Importar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
-      const result=await api('payment_transfer_import',{path,digest:preview.digest});
+      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\n${preview.payments||1} pagamento(s) · ${preview.parts} partidas\nPeríodo: ${periodLabel}\n${preview.accounts} contas · ${preview.installments} parcelas${preview.include_company_installments?'\nInclui todos os parcelamentos da empresa e os pagamentos vinculados.':''}\n\n${(preview.payments||1)===1?`Fornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\n\n`:''}Importar para a base local? Pagamentos excluídos presentes neste arquivo serão restaurados. Os existentes serão preservados, sem duplicar.`,{title:'Importar lançamento',kind:'info'}))return;
+      const result=await api('payment_transfer_import',{path,digest:preview.digest,restore_deleted:true});
       pendingOrigin.current={...result,company_name:preview.companies.join(', '),list_only:result.payments>1};
       await boot();setAllMonths(true);setPage('list');
       localStorage.setItem('aden.activeCompany',String(result.company));
@@ -856,7 +856,7 @@ function App() {
       else if(plan!==result.plan)setPlan(result.plan);
       else setBook(result.workbook);
       const installmentsSummary=preview.include_company_installments?` ${result.imported_installments||0} parcelas adicionadas · ${result.reused_installments||0} já cadastradas preservadas.`:'';
-      notify((result.reused_parts>0
+      notify((result.restored_parts?`${result.restored_parts} partidas restauradas. `:'')+(result.reused_parts>0
         ? `${result.imported_parts} partidas adicionadas · ${result.reused_parts} já existentes preservadas, sem duplicar.`
         : 'Lançamento importado com as partidas e contas.')+installmentsSummary);
     });
@@ -876,9 +876,8 @@ function App() {
         <p>A exclusão inclui todos os lançamentos do mês, mesmo os ocultos pelos filtros.</p>
         <div className="modal-actions"><button className="secondary" onClick={()=>setModal("")}>Cancelar</button><button className="danger" disabled={!!busy||!deleteMonth} onClick={()=>void work("Excluindo mês",async()=>{
           const preview=await api("delete_month_preview",{...scope,period:deleteMonth});
-          if(!preview.parts){notify("Este mês não tem lançamentos.");return;}
           if(!await confirmNative(`Excluir TODOS os lançamentos de ${deleteMonth.split('-').reverse().join('/')} da empresa selecionada? São ${preview.parts} partidas, incluindo ${preview.external_parts} vinculadas em outras empresas. Os filtros não limitam esta exclusão.`,{title:'Confirmar exclusão do mês completo',kind:'warning'}))return;
-          await api("delete_month",{...scope,period:deleteMonth,revisions:preview.revisions});setModal("");await refreshList();notify("Lançamentos do mês excluídos.");
+          await api("delete_month",{...scope,period:deleteMonth,revisions:preview.revisions});setModal("");const context=await api('context',scope);setBooks(context.workbooks);setBook(context.workbooks[0]?.id||0);setEntries([]);notify("Lançamentos do mês excluídos.");
         })}>Excluir mês completo</button></div>
       </Modal>}
       {exportDialog&&<ExportPaymentsDialog period={activeBook?.period||''} busy={!!busy} onClose={()=>setExportDialog(false)} onExport={selection=>void exportSelection(selection)}/>}

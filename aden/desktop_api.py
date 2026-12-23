@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from .database import Database
 from .service import Service
-from .models import Company,Entry
+from .models import Company,Entry,Workbook
 from .domain import br_money,money,parse_date,compose_history
 
 
@@ -278,6 +278,9 @@ def dispatch(s,request):
             for e in targets.values():
                 s._audit(session,e,'__deleted__',False,True,'Excluir mês completo '+period)
                 e.deleted=True;e.revision+=1
+            session.flush()
+            for workbook in session.scalars(select(Workbook).where(Workbook.company_id==c,Workbook.plan_id==plan,Workbook.period==period)):
+                if not session.scalar(select(Entry.id).where(Entry.workbook_id==workbook.id,Entry.deleted==False).limit(1)):workbook.mode='excluded'
             return dict(parts=len(targets),period=period)
     if action=='delete':
         e,rows=payment_rows(s,c,p['id'])

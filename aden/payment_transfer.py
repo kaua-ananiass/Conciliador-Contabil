@@ -290,15 +290,14 @@ def import_payment(service,p):
     if digest!=p.get('digest'):raise ValueError('O arquivo mudou. Confira a prévia novamente.')
     data=package['data'];package_id=package['package_id'];maps={name:{} for name in MODELS}
     identities=package.get('identities',{}) if package['version']==3 else {}
-    reused=set();reused_installments=set();used_installments=set();existing_entries=None;used_entries=set()
+    restored=set();reused=set();reused_installments=set();used_installments=set();existing_entries=None;used_entries=set()
     def remap(name,identifier):return maps[name][identifier] if identifier is not None else None
     with service.db.Session.begin() as session:
         session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         # A marker independent of local IDs makes re-importing this file idempotent.
-        for raw in session.scalars(select(Entry.original_json).where(Entry.original_json.contains(package_id))):
-            marker=json_object(raw)
-            if marker.get('transfer_package')==package_id or package_id in (marker.get('transfer_packages') or []):
-                raise ValueError('Este arquivo já foi importado. Nenhum lançamento foi duplicado.')
+        previous=[row for row in session.scalars(select(Entry).where(Entry.original_json.contains(package_id))) if json_object(row.original_json).get('transfer_package')==package_id or package_id in (json_object(row.original_json).get('transfer_packages') or [])]
+        if previous and not (p.get('restore_deleted') is True and any(row.deleted for row in previous)):
+            raise ValueError('Este arquivo já foi importado. Nenhum lançamento foi duplicado.')
         for name,model in MODELS.items():
             for source in data[name]:
                 values={k:v for k,v in source.items() if k!='id'}
@@ -332,7 +331,8 @@ def import_payment(service,p):
                     if match and re.sub(r'\D','',match.tax_id or '')!=re.sub(r'\D','',values.get('tax_id') or ''):raise ValueError('O fornecedor possui outro CPF/CNPJ no destino.')
                 elif name=='workbooks':
                     values['mode']='manual'
-                    match=session.scalar(select(Workbook).where(Workbook.company_id==values['company_id'],Workbook.plan_id==values['plan_id'],Workbook.name==values['name'],Workbook.period==values['period'],Workbook.mode=='manual'))
+                    match=session.scalar(select(Workbook).where(Workbook.company_id==values['company_id'],Workbook.plan_id==values['plan_id'],Workbook.name==values['name'],Workbook.period==values['period'],Workbook.mode.in_(['manual','excluded'])))
+                    if match:match.mode='manual'
                 elif name=='installments':
                     from .parcelamentos import record_key
                     identity=identities.get(name,{}).get(str(source['id']))
@@ -375,10 +375,13 @@ def import_payment(service,p):
                         if ambiguous:
                             raise ValueError('Um arquivo antigo contém uma partida semelhante, sem identificação permanente. Reexporte os períodos na versão atual para conferir sem duplicar.')
                     if match:
-                        if match.deleted:raise ValueError('O pagamento correspondente foi excluído no destino. A importação não irá recriá-lo.')
+                        if match.deleted:
+                            if not p.get('restore_deleted'):raise ValueError('O pagamento correspondente foi excluído no destino. Confirme a restauração ao importar.')
+                            restored.add(match.id)
                         if match.id in used_entries or not equivalent_entry(match,values):
                             raise ValueError('Um pagamento já existente foi alterado. Confira os dois arquivos antes de importar; nenhum registro foi duplicado.')
                         used_entries.add(match.id);reused.add(match.id)
+                        if match.id in restored:match.deleted=False;match.revision+=1
                     values['group_id']='transfer-'+package_id+'-'+(str(source['group_id']) if source.get('group_id') else str(source['id']))
                     values['formulas_json']='{}';values['revision']=1;values['origin']='transferencia';values['original_json']=json.dumps({'transfer_package':package_id})
                 if not match:
@@ -416,10 +419,11 @@ def import_payment(service,p):
             if row.id in reused:
                 if comparable_meta(json_object(row.formulas_json))!=comparable_meta(meta):
                     raise ValueError('O vínculo ou os detalhes de um pagamento já existente foram alterados. Confira antes de importar; nenhum registro foi duplicado.')
+                if row.id in restored:row.formulas_json=json.dumps(meta,ensure_ascii=False)
             else:row.formulas_json=json.dumps(meta,ensure_ascii=False)
             record_receipt(row,package_id,identities.get('entries',{}).get(str(source['id'])) or portable_identity(row,'entries') or str(uuid.uuid4()))
             service._audit(session,row,'__transfer_reused__' if row.id in reused else '__imported__',None,package_id,'Partida existente preservada' if row.id in reused else 'Importação de arquivo portátil de lançamento')
         root=session.get(Entry,remap('entries',package['root']))
         return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']),
-                    imported_parts=len(data['entries'])-len(reused),reused_parts=len(reused),payments=len(package.get('roots',[package['root']])),
+                    restored_parts=len(restored),imported_parts=len(data['entries'])-len(reused),reused_parts=len(reused),payments=len(package.get('roots',[package['root']])),
                     imported_installments=len(data['installments'])-len(reused_installments),reused_installments=len(reused_installments))
