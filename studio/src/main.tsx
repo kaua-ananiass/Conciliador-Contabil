@@ -854,7 +854,9 @@ function App() {
       if(company!==result.company)setCompany(result.company);
       else if(plan!==result.plan)setPlan(result.plan);
       else setBook(result.workbook);
-      notify('Lançamento importado com as partidas e contas.');
+      notify(result.reused_parts>0
+        ? `${result.imported_parts} partidas adicionadas · ${result.reused_parts} já existentes preservadas, sem duplicar.`
+        : 'Lançamento importado com as partidas e contas.');
     });
   }
   const invalidDateRange=!!(dateFrom&&dateTo&&dateFrom>dateTo);

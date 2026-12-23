@@ -23,6 +23,95 @@ FIELDS={
 }
 LIMIT=100*1024*1024
 MAX_ROWS=100000
+IDENTITY_KEY='portable_identity'
+
+
+def json_object(raw):
+    value=json.loads(raw or '{}')
+    if not isinstance(value,dict):raise ValueError('Metadados de lançamento incompatíveis.')
+    return value
+
+
+def portable_identity(row,name,create=False):
+    field='original_json' if name=='entries' else 'raw_json'
+    meta=json_object(getattr(row,field))
+    identity=meta.get(IDENTITY_KEY)
+    if identity:
+        try:identity=str(uuid.UUID(identity))
+        except (ValueError,TypeError,AttributeError):raise ValueError('Identificação portátil inválida.') from None
+    elif create:
+        identity=str(uuid.uuid4());meta[IDENTITY_KEY]=identity
+        setattr(row,field,json.dumps(meta,ensure_ascii=False))
+    return identity
+
+
+def record_receipt(row,package_id,identity=None):
+    meta=json_object(row.original_json)
+    receipts=set(meta.get('transfer_packages') or [])
+    if meta.get('transfer_package'):receipts.add(meta['transfer_package'])
+    receipts.add(package_id);meta['transfer_packages']=sorted(receipts)
+    if identity:
+        if meta.get(IDENTITY_KEY) and meta[IDENTITY_KEY]!=identity:
+            meta['portable_aliases']=sorted(set(meta.get('portable_aliases') or [])|{identity})
+        else:meta[IDENTITY_KEY]=identity
+    row.original_json=json.dumps(meta,ensure_ascii=False)
+
+
+def identity_matches(row,name,identity):
+    if not identity:return False
+    meta=json_object(getattr(row,'original_json' if name=='entries' else 'raw_json'))
+    return identity==meta.get(IDENTITY_KEY) or identity in (meta.get('portable_aliases') or [])
+
+
+def equivalent_entry(row,values):
+    # Preserve local review/comments/revisions. Accounting data must agree exactly.
+    fields=('company_id','plan_id','workbook_id','period','payment_date','supplier_id','supplier_name',
+            'description','history','document','amount_cents','bank_name','debit','credit','installment_id','operation')
+    return all(getattr(row,k)==values[k] for k in fields)
+
+
+def legacy_entry_match(source,data,existing,maps,values):
+    """Old files retain payment request UUIDs and reciprocal intercompany links.
+
+    Never identify independent payments by amount, supplier or document alone.
+    """
+    meta=json_object(source['formulas_json'])
+    request=meta.get('payment_request_id')
+    if request:
+        roots=[row for row in existing if row.company_id==values['company_id'] and row.plan_id==values['plan_id']
+               and json_object(row.formulas_json).get('payment_request_id')==request
+               and json_object(row.formulas_json).get('payment_root')]
+        if len(roots)>1:raise ValueError('Há pagamentos repetidos no destino. Revise as duplicações existentes antes de importar.')
+        if not roots:return None
+        root=roots[0]
+        targets=sorted((r for r in existing if r.company_id==root.company_id and r.group_id==root.group_id),key=lambda r:r.id)
+        origins=sorted((r for r in data['entries'] if r['company_id']==source['company_id'] and r['group_id']==source['group_id']),key=lambda r:r['id'])
+        if len(targets)!=len(origins):raise ValueError('O pagamento já existente possui outras partidas. Confira antes de importar.')
+        return targets[next(i for i,r in enumerate(origins) if r['id']==source['id'])]
+    if meta.get('intercompany_source'):
+        origin=next(r for r in data['entries'] if r['id']==meta['intercompany_source'])
+        request=json_object(origin['formulas_json']).get('payment_request_id')
+        if not request:return None
+        roots=[row for row in existing if row.company_id==maps['companies'][origin['company_id']]
+               and row.plan_id==maps['plans'][origin['plan_id']]
+               and json_object(row.formulas_json).get('payment_request_id')==request
+               and json_object(row.formulas_json).get('payment_root')]
+        if len(roots)>1:raise ValueError('Há pagamentos repetidos no destino. Revise as duplicações existentes antes de importar.')
+        if roots:
+            root=roots[0];link=json_object(root.formulas_json).get('intercompany_link') or {}
+            peers=[r for r in existing if str(r.id) in link.get('rows',{})
+                   and json_object(r.formulas_json).get('intercompany_source')==root.id
+                   and json_object(r.formulas_json).get('intercompany_source_company')==root.company_id]
+            if len(peers)!=1:raise ValueError('A contrapartida existente está incompleta. Confira o vínculo antes de importar.')
+            return peers[0]
+    return None
+
+
+def comparable_meta(meta):
+    result={k:v for k,v in meta.items() if k not in ('payment_request_id',)}
+    if result.get('intercompany_link'):
+        result['intercompany_link']={**result['intercompany_link'],'rows':sorted(result['intercompany_link']['rows'])}
+    return result
 
 
 def selected_rows(service,p):
@@ -65,7 +154,8 @@ def export_payment(service,p):
         initial=selected_rows(service,p);anchor=initial[0]
     else:anchor,initial=payment_rows(service,company,p['id'])
     if anchor.plan_id!=plan:raise ValueError('Pagamento de outro plano.')
-    with service.db.Session() as session:
+    with service.db.Session.begin() as session:
+        session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         rows={};pending=[row.id for row in initial]
         while pending:
             identifier=int(pending.pop())
@@ -99,7 +189,8 @@ def export_payment(service,p):
             if meta.get('payment_v1') and not meta.get('payment_root'):continue
             if meta.get('split_role') and meta.get('split_role')!='total':continue
             roots.append(row.id)
-        package={'format':'conciliador-payment','version':2,'roots':roots or [anchor.id],'package_id':str(uuid.uuid4()),'created_at':datetime.now().isoformat(),
+        identities={name:{str(row.id):portable_identity(row,name,create=True) for row in objects[name]} for name in ('entries','installments')}
+        package={'format':'conciliador-payment','version':3,'identities':identities,'roots':roots or [anchor.id],'package_id':str(uuid.uuid4()),'created_at':datetime.now().isoformat(),
                  'root':anchor.id,'data':{name:[serialize(row,name) for row in values] for name,values in objects.items()}}
     raw=json.dumps(package,ensure_ascii=False,indent=2).encode('utf-8')
     if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 100 MB. Exporte um período menor.')
@@ -120,7 +211,7 @@ def read_package(path):
     if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 100 MB.')
     try:
         package=json.loads(raw.decode('utf-8-sig'))
-        if package.get('format')!='conciliador-payment' or package.get('version') not in (1,2):raise ValueError()
+        if package.get('format')!='conciliador-payment' or package.get('version') not in (1,2,3):raise ValueError()
         uuid.UUID(package['package_id']);data=package['data']
         if set(data)!=set(MODELS):raise ValueError()
         for name,records in data.items():
@@ -134,6 +225,13 @@ def read_package(path):
                     if value is not None and type(value) not in (str,int,bool):raise ValueError()
                     if isinstance(value,str) and len(value)>1000000:raise ValueError()
         indexes={name:{row['id']:row for row in records} for name,records in data.items()}
+        if package['version']==3:
+            identities=package['identities']
+            if not isinstance(identities,dict) or set(identities)!={'entries','installments'}:raise ValueError()
+            for name,items in identities.items():
+                if not isinstance(items,dict) or set(items)!={str(i) for i in indexes[name]}:raise ValueError()
+                keys=[str(uuid.UUID(v)) for v in items.values()]
+                if len(keys)!=len(set(keys)) or keys!=list(items.values()):raise ValueError()
         if not 1<=len(data['entries'])<=MAX_ROWS or package['root'] not in indexes['entries']:raise ValueError()
         roots=package.get('roots',[package['root']])
         if not isinstance(roots,list) or not roots or any(type(i) is not int or i not in indexes['entries'] for i in roots) or len(roots)!=len(set(roots)):raise ValueError()
@@ -170,12 +268,16 @@ def import_payment(service,p):
     package,digest=read_package(p['path'])
     if digest!=p.get('digest'):raise ValueError('O arquivo mudou. Confira a prévia novamente.')
     data=package['data'];package_id=package['package_id'];maps={name:{} for name in MODELS}
+    identities=package.get('identities',{}) if package['version']==3 else {}
+    reused=set();existing_entries=None;used_entries=set()
     def remap(name,identifier):return maps[name][identifier] if identifier is not None else None
     with service.db.Session.begin() as session:
         session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         # A marker independent of local IDs makes re-importing this file idempotent.
-        marker=session.scalar(select(Entry).where(Entry.original_json==json.dumps({'transfer_package':package_id})))
-        if marker:raise ValueError('Este arquivo já foi importado. Nenhum lançamento foi duplicado.')
+        for raw in session.scalars(select(Entry.original_json).where(Entry.original_json.contains(package_id))):
+            marker=json_object(raw)
+            if marker.get('transfer_package')==package_id or package_id in (marker.get('transfer_packages') or []):
+                raise ValueError('Este arquivo já foi importado. Nenhum lançamento foi duplicado.')
         for name,model in MODELS.items():
             for source in data[name]:
                 values={k:v for k,v in source.items() if k!='id'}
@@ -210,8 +312,37 @@ def import_payment(service,p):
                 elif name=='workbooks':
                     values['mode']='manual'
                     match=session.scalar(select(Workbook).where(Workbook.company_id==values['company_id'],Workbook.plan_id==values['plan_id'],Workbook.name==values['name'],Workbook.period==values['period'],Workbook.mode=='manual'))
-                elif name=='installments':values['record_key']='transfer-'+package_id+'-'+str(source['id'])
+                elif name=='installments':
+                    identity=identities.get(name,{}).get(str(source['id']))
+                    candidates=list(session.scalars(select(Installment).where(Installment.company_id==values['company_id'],Installment.plan_id==values['plan_id'])))
+                    matches=[r for r in candidates if identity_matches(r,name,identity)]
+                    # Older exports already carried a fiscal invoice identity in the schedule.
+                    if not matches:
+                        fiscal_key=json_object(values['raw_json']).get('fiscal_record_key')
+                        if fiscal_key:
+                            matches=[r for r in candidates if json_object(r.raw_json).get('fiscal_record_key')==fiscal_key and r.number==values['number'] and r.document==values['document'] and r.supplier_name==values['supplier_name'] and r.issue_date==values['issue_date']]
+                    if len(matches)>1:raise ValueError('Há parcelas repetidas no destino. Confira o parcelamento antes de importar.')
+                    match=matches[0] if matches else None
+                    if match and any(getattr(match,k)!=values[k] for k in ('company_id','plan_id','document','supplier_name','issue_date','invoice_cents','number','total','amount_cents','paid_date','active')):
+                        raise ValueError('Uma parcela já existente foi alterada. Confira antes de importar; nenhum registro foi duplicado.')
+                    values['record_key']='transfer-'+package_id+'-'+str(source['id'])
+                    if not match:
+                        meta=json_object(values['raw_json']);meta[IDENTITY_KEY]=identity or str(uuid.uuid4());values['raw_json']=json.dumps(meta,ensure_ascii=False)
                 elif name=='entries':
+                    if existing_entries is None:existing_entries=list(session.scalars(select(Entry)))
+                    identity=identities.get(name,{}).get(str(source['id']))
+                    matches=[r for r in existing_entries if identity_matches(r,name,identity)]
+                    if len(matches)>1:raise ValueError('Há partidas repetidas no destino. Confira antes de importar.')
+                    match=matches[0] if matches else legacy_entry_match(source,data,existing_entries,maps,values)
+                    if not match and not json_object(source['formulas_json']).get('payment_request_id') and not json_object(source['formulas_json']).get('intercompany_source'):
+                        ambiguous=[r for r in existing_entries if json_object(r.original_json).get('transfer_package') and equivalent_entry(r,values)]
+                        if ambiguous:
+                            raise ValueError('Um arquivo antigo contém uma partida semelhante, sem identificação permanente. Reexporte os períodos na versão atual para conferir sem duplicar.')
+                    if match:
+                        if match.deleted:raise ValueError('O pagamento correspondente foi excluído no destino. A importação não irá recriá-lo.')
+                        if match.id in used_entries or not equivalent_entry(match,values):
+                            raise ValueError('Um pagamento já existente foi alterado. Confira os dois arquivos antes de importar; nenhum registro foi duplicado.')
+                        used_entries.add(match.id);reused.add(match.id)
                     values['group_id']='transfer-'+package_id+'-'+(str(source['group_id']) if source.get('group_id') else str(source['id']))
                     values['formulas_json']='{}';values['revision']=1;values['origin']='transferencia';values['original_json']=json.dumps({'transfer_package':package_id})
                 if not match:
@@ -221,18 +352,35 @@ def import_payment(service,p):
                     alias=session.scalar(select(Alias).where(Alias.company_id==match.company_id,Alias.normalized==normalize(match.name)))
                     if not alias:session.add(Alias(company_id=match.company_id,supplier_id=match.id,name=match.name,normalized=normalize(match.name)))
                 maps[name][source['id']]=match.id
+                if name=='installments' and identity and not identity_matches(match,name,identity):
+                    meta=json_object(match.raw_json)
+                    if meta.get(IDENTITY_KEY):meta['portable_aliases']=sorted(set(meta.get('portable_aliases') or [])|{identity})
+                    else:meta[IDENTITY_KEY]=identity
+                    match.raw_json=json.dumps(meta,ensure_ascii=False)
+        groups={}
+        for source in data['entries']:
+            if source.get('group_id'):
+                groups.setdefault((source['company_id'],source['group_id']),[]).append(maps['entries'][source['id']])
+        for identifiers in groups.values():
+            if any(i in reused for i in identifiers) and any(i not in reused for i in identifiers):
+                raise ValueError('O conjunto de partidas de um pagamento existente mudou. Confira antes de importar; nenhum registro foi duplicado.')
         for source in data['entries']:
             row=session.get(Entry,remap('entries',source['id']));meta=json.loads(source['formulas_json'] or '{}')
             if meta.get('intercompany_source'):
                 meta['intercompany_source']=remap('entries',meta['intercompany_source']);meta['intercompany_source_company']=remap('companies',meta['intercompany_source_company'])
             if meta.get('intercompany_link'):
-                link=meta['intercompany_link'];link['company']=remap('companies',link['company']);link['rows']={str(remap('entries',int(i))):1 for i in link['rows']}
+                link=meta['intercompany_link'];link['company']=remap('companies',link['company']);link['rows']={str(remap('entries',int(i))):session.get(Entry,remap('entries',int(i))).revision for i in link['rows']}
             if meta.get('intercompany'):
                 config=meta['intercompany']
                 for field,target in (('company','companies'),('plan','plans'),('workbook','workbooks')):
                     if config.get(field):config[field]=remap(target,config[field])
             if meta.get('installment') and meta['installment'].get('id'):meta['installment']['id']=remap('installments',meta['installment']['id'])
-            row.formulas_json=json.dumps(meta,ensure_ascii=False)
-            service._audit(session,row,'__imported__',None,package_id,'Importação de arquivo portátil de lançamento')
+            if row.id in reused:
+                if comparable_meta(json_object(row.formulas_json))!=comparable_meta(meta):
+                    raise ValueError('O vínculo ou os detalhes de um pagamento já existente foram alterados. Confira antes de importar; nenhum registro foi duplicado.')
+            else:row.formulas_json=json.dumps(meta,ensure_ascii=False)
+            record_receipt(row,package_id,identities.get('entries',{}).get(str(source['id'])) or portable_identity(row,'entries') or str(uuid.uuid4()))
+            service._audit(session,row,'__transfer_reused__' if row.id in reused else '__imported__',None,package_id,'Partida existente preservada' if row.id in reused else 'Importação de arquivo portátil de lançamento')
         root=session.get(Entry,remap('entries',package['root']))
-        return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']),payments=len(package.get('roots',[package['root']])))
+        return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']),
+                    imported_parts=len(data['entries'])-len(reused),reused_parts=len(reused),payments=len(package.get('roots',[package['root']])))

@@ -123,3 +123,142 @@ class PaymentTransferTests(unittest.TestCase):
   self.export();data=json.loads(self.file.read_text(encoding='utf-8'));data['version']=1;data.pop('roots',None);self.file.write_text(json.dumps(data),encoding='utf-8')
   preview=self.preview();self.assertEqual(preview['payments'],1)
   self.assertEqual(self.call('payment_transfer_import',path=str(self.file),digest=preview['digest'])['payments'],1)
+
+ def overlapping_packages(self,legacy=False):
+  self.export(True)
+  payload=self.f.payload();payload['form'].update(document='PAGAMENTO-CUMARI',amount='100,00')
+  payload['parts']=[dict(side='debit',code='789',amount='100,00'),dict(side='credit',code='131',amount='100,00')]
+  self.f.call('save_payment',company=self.f.payer,plan=self.f.payer_plan,workbook=self.f.payer_book,**payload)
+  paths=[]
+  for name,company,plan in [('goiandira',self.f.c,self.f.p),('cumari',self.f.payer,self.f.payer_plan)]:
+   path=Path(self.tmp.name)/(name+'.conciliador')
+   self.f.call('payment_transfer_export',company=company,plan=plan,range='month',period='2026-10',path=str(path))
+   if legacy:
+    data=json.loads(path.read_text(encoding='utf-8'));data['version']=2;data.pop('identities')
+    path.write_text(json.dumps(data),encoding='utf-8')
+   paths.append(path)
+  return paths
+
+ def import_file(self,path,target=None):
+  from aden.payment_transfer import read_package,import_payment
+  db=Database(target or self.target)
+  try:return import_payment(Service(db),dict(path=str(path),digest=read_package(path)[1]))
+  finally:db.engine.dispose()
+
+ def assert_single_counterpart(self,result):
+  from aden.models import Entry
+  from sqlalchemy import select
+  from aden.intercompany import peers,opening_destination
+  db=Database(self.target)
+  try:
+   service=Service(db)
+   with db.Session() as session:
+    entries=list(session.scalars(select(Entry).where(Entry.deleted==False)))
+    self.assertEqual(len(entries),6)
+    mirrored=[r for r in entries if json.loads(r.formulas_json).get('intercompany_source')]
+    self.assertEqual(len(mirrored),1)
+    peer=mirrored[0];source=session.get(Entry,json.loads(peer.formulas_json)['intercompany_source'])
+    self.assertEqual([r.id for r in peers(session,source)],[peer.id])
+    self.assertEqual(opening_destination(service,peer)['id'],source.id)
+    self.assertEqual(sum(r.amount_cents for r in entries if r.company_id==peer.company_id and r.credit=='131'),20150)
+  finally:db.engine.dispose()
+
+ def test_company_months_reuse_shared_counterpart_in_either_import_order(self):
+  paths=self.overlapping_packages()
+  for order in (paths,list(reversed(paths))):
+   with self.subTest(first=order[0].stem):
+    self.target=Path(self.tmp.name)/('destination-'+order[0].stem)
+    self.call('create_company',name='Empresa preexistente')
+    first=self.import_file(order[0]);second=self.import_file(order[1])
+    self.assertEqual(second['reused_parts'],4)
+    self.assertEqual(first['imported_parts']+second['imported_parts'],6)
+    self.assert_single_counterpart(second)
+
+ def test_old_files_also_reuse_reciprocal_counterpart(self):
+  paths=self.overlapping_packages(legacy=True)
+  self.import_file(paths[0])
+  # Reproduce metadata written by the former importer, which had no stable identities.
+  from aden.models import Entry
+  from sqlalchemy import select
+  first=json.loads(paths[0].read_text(encoding='utf-8'))
+  db=Database(self.target)
+  try:
+   with db.Session.begin() as session:
+    for row in session.scalars(select(Entry)):row.original_json=json.dumps({'transfer_package':first['package_id']})
+  finally:db.engine.dispose()
+  result=self.import_file(paths[1])
+  self.assertEqual((result['imported_parts'],result['reused_parts']),(2,4))
+  self.assert_single_counterpart(result)
+
+ def test_new_export_of_same_period_reuses_rows_but_identical_independent_payments_remain(self):
+  self.export();first=self.import_file(self.file)
+  path=Path(self.tmp.name)/'again.conciliador'
+  self.f.call('payment_transfer_export',range='month',period='2026-10',path=str(path))
+  result=self.import_file(path)
+  self.assertEqual(result['id'],first['id']);self.assertEqual((result['imported_parts'],result['reused_parts']),(0,3))
+  self.f.call('save_payment',**self.f.payload())
+  self.f.call('payment_transfer_export',range='month',period='2026-10',path=str(path))
+  result=self.import_file(path)
+  self.assertEqual((result['imported_parts'],result['reused_parts']),(3,3))
+
+ def test_reexport_through_another_computer_keeps_original_identity(self):
+  self.export(True);first=self.import_file(self.file)
+  second_file=Path(self.tmp.name)/'from-second-pc.conciliador'
+  self.call('payment_transfer_export',company=first['company'],plan=first['plan'],id=first['id'],path=str(second_file))
+  source=json.loads(self.file.read_text(encoding='utf-8'));forwarded=json.loads(second_file.read_text(encoding='utf-8'))
+  self.assertEqual(set(source['identities']['entries'].values()),set(forwarded['identities']['entries'].values()))
+  result=self.import_file(second_file,self.f.tmp.name)
+  self.assertEqual((result['imported_parts'],result['reused_parts']),(0,4))
+
+ def test_changed_existing_entry_blocks_overlap_without_overwrite_or_partial_import(self):
+  paths=self.overlapping_packages();self.import_file(paths[0])
+  from aden.models import Entry
+  from sqlalchemy import select
+  db=Database(self.target)
+  try:
+   with db.Session.begin() as session:
+    row=session.scalar(select(Entry).order_by(Entry.id));row.document='EDITADO-NO-DESTINO';identifier=row.id
+   with self.assertRaisesRegex(ValueError,'alterado'):self.import_file(paths[1])
+   with db.Session() as session:
+    self.assertEqual(len(list(session.scalars(select(Entry)))),4)
+    self.assertEqual(session.get(Entry,identifier).document,'EDITADO-NO-DESTINO')
+  finally:db.engine.dispose()
+
+ def test_deleted_entry_is_not_silently_recreated(self):
+  self.export();result=self.import_file(self.file)
+  opened=self.call('payment',company=result['company'],plan=result['plan'],id=result['id'])
+  self.call('delete',company=result['company'],plan=result['plan'],workbook=result['workbook'],id=result['id'],revisions=opened['revisions'])
+  self.f.call('payment_transfer_export',range='month',period='2026-10',path=str(self.file))
+  with self.assertRaisesRegex(ValueError,'excluído'):self.import_file(self.file)
+
+ def test_overlapping_installment_exports_do_not_duplicate_schedule(self):
+  self.test_installment_schedule_and_fiscal_notes_survive_without_future_payments()
+  self.f.call('payment_transfer_export',range='year',period='2026',path=str(self.file))
+  result=self.import_file(self.file)
+  self.assertEqual((result['imported_parts'],result['reused_parts']),(0,2))
+  db=Database(self.target)
+  try:self.assertEqual(len(Service(db).installments(result['company'],result['plan'])),3)
+  finally:db.engine.dispose()
+
+ def test_local_review_and_comment_are_preserved_on_overlap(self):
+  self.export();result=self.import_file(self.file)
+  from aden.models import Entry
+  db=Database(self.target)
+  try:
+   with db.Session.begin() as session:
+    row=session.get(Entry,result['id']);row.reviewed=False;row.internal_comment='Conferencia local';row.revision+=1
+   self.f.call('payment_transfer_export',range='year',period='2026',path=str(self.file))
+   repeated=self.import_file(self.file)
+   self.assertEqual(repeated['reused_parts'],3)
+   with db.Session() as session:
+    row=session.get(Entry,result['id']);self.assertFalse(row.reviewed);self.assertEqual(row.internal_comment,'Conferencia local');self.assertEqual(row.revision,2)
+  finally:db.engine.dispose()
+
+ def test_new_parts_in_existing_group_roll_back_instead_of_splitting_group(self):
+  self.export();self.import_file(self.file)
+  source=self.f.call('list')['rows'][0]
+  opened=self.f.call('payment',id=source['id'])
+  self.f.call('save_payment',id=source['id'],revisions=opened['revisions'],request_id=__import__('uuid').uuid4().hex,
+              form=opened['form'],parts=[dict(side='debit',code='81',amount='100,00'),dict(side='debit',code='274',amount='1,50'),dict(side='credit',code='786',amount='100,00'),dict(side='credit',code='786',amount='1,50')])
+  self.f.call('payment_transfer_export',range='month',period='2026-10',path=str(self.file))
+  with self.assertRaisesRegex(ValueError,'alterado|mudou'):self.import_file(self.file)
