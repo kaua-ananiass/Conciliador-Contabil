@@ -21,7 +21,37 @@ FIELDS={
  'installments':'id company_id plan_id record_key document supplier_name issue_date invoice_cents number total amount_cents paid_date notes raw_json edited active',
  'entries':'id company_id plan_id workbook_id period payment_date supplier_id supplier_name description history document amount_cents bank_name debit credit installment_id operation group_id formulas_json reviewed internal_comment revision',
 }
-LIMIT=10*1024*1024
+LIMIT=100*1024*1024
+MAX_ROWS=100000
+
+
+def selected_rows(service,p):
+    from .desktop_api import scope
+    company,plan,_=scope(service,p)
+    mode=p.get('range')
+    if mode not in ('month','year','all'):raise ValueError('Escolha mês, ano ou todos os lançamentos.')
+    period=str(p.get('period') or '')
+    if mode=='month' and not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',period):raise ValueError('Informe o mês no formato AAAA-MM.')
+    if mode=='year' and not re.fullmatch(r'\d{4}',period):raise ValueError('Informe o ano com quatro dígitos.')
+    rows=[row for row in service.entries(company) if row.plan_id==plan and (mode=='all' or mode=='month' and row.period==period or mode=='year' and row.period.startswith(period+'-'))]
+    if not rows:raise ValueError('Não há lançamentos no período escolhido.')
+    return rows
+
+
+def export_excel_selection(service,p):
+    from .excel_io import write_ledger
+    from .models import ImportBatch
+    rows=selected_rows(service,p);path=Path(p['path']).resolve()
+    if path.suffix.lower()!='.xlsx':raise ValueError('Use a extensão .xlsx.')
+    if service.db.directory in path.parents:raise ValueError('Salve fora da pasta interna de dados.')
+    with service.db.Session() as session:
+        originals={Path(batch.source_path).resolve() for batch in session.scalars(select(ImportBatch))}
+    if path in originals:raise ValueError('Escolha outro nome para preservar a planilha original.')
+    issues=service.validate(int(p['company']),rows)
+    if issues and p.get('allow_pending') is not True:raise ValueError(f'{len(issues)} lançamento(s) com pendências. Autorize a exportação com pendências para continuar.')
+    write_ledger(path,rows)
+    path.with_suffix('.conferencia.json').write_text(json.dumps(dict(company_id=int(p['company']),periods=sorted({row.period for row in rows}),rows=len(rows),pending=issues,authorized_pending=p.get('allow_pending') is True),ensure_ascii=False,indent=2),encoding='utf-8')
+    return dict(path=str(path),rows=len(rows))
 
 
 def serialize(row, name):
@@ -31,7 +61,9 @@ def serialize(row, name):
 def export_payment(service,p):
     from .desktop_api import scope,payment_rows
     company,plan,_=scope(service,p)
-    anchor,initial=payment_rows(service,company,p['id'])
+    if p.get('range'):
+        initial=selected_rows(service,p);anchor=initial[0]
+    else:anchor,initial=payment_rows(service,company,p['id'])
     if anchor.plan_id!=plan:raise ValueError('Pagamento de outro plano.')
     with service.db.Session() as session:
         rows={};pending=[row.id for row in initial]
@@ -41,7 +73,7 @@ def export_payment(service,p):
             row=session.get(Entry,identifier)
             if not row or row.deleted:raise ValueError('Um pagamento vinculado não está disponível.')
             rows[row.id]=row
-            if len(rows)>500:raise ValueError('O conjunto de pagamentos é muito grande.')
+            if len(rows)>MAX_ROWS:raise ValueError('O conjunto excede 100 mil partidas. Exporte um período menor.')
             if row.group_id:
                 pending.extend(session.scalars(select(Entry.id).where(Entry.company_id==row.company_id,Entry.group_id==row.group_id,Entry.deleted==False)))
             meta=json.loads(row.formulas_json or '{}')
@@ -61,10 +93,16 @@ def export_payment(service,p):
                  'banks':list(session.scalars(select(Bank).where(Bank.plan_id.in_(plans),Bank.name.in_({row.bank_name for row in rows.values()})))),
                  'suppliers':[session.get(Supplier,i) for i in sorted(suppliers)],
                  'installments':[session.get(Installment,i) for i in sorted(installments)],'entries':[rows[i] for i in sorted(rows)]}
-        package={'format':'conciliador-payment','version':1,'package_id':str(uuid.uuid4()),'created_at':datetime.now().isoformat(),
+        roots=[]
+        for row in initial:
+            meta=json.loads(row.formulas_json or '{}')
+            if meta.get('payment_v1') and not meta.get('payment_root'):continue
+            if meta.get('split_role') and meta.get('split_role')!='total':continue
+            roots.append(row.id)
+        package={'format':'conciliador-payment','version':2,'roots':roots or [anchor.id],'package_id':str(uuid.uuid4()),'created_at':datetime.now().isoformat(),
                  'root':anchor.id,'data':{name:[serialize(row,name) for row in values] for name,values in objects.items()}}
     raw=json.dumps(package,ensure_ascii=False,indent=2).encode('utf-8')
-    if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 10 MB.')
+    if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 100 MB. Exporte um período menor.')
     path=Path(p['path']).resolve()
     if path.suffix.lower()!='.conciliador':raise ValueError('Use a extensão .conciliador.')
     if path==service.db.path or service.db.directory in path.parents:raise ValueError('Salve o arquivo fora da pasta interna de dados.')
@@ -73,20 +111,20 @@ def export_payment(service,p):
         temp.write_bytes(raw);os.replace(temp,path)
     finally:
         if temp.exists():temp.unlink()
-    return {'path':str(path),'parts':len(rows),'companies':len(companies)}
+    return {'path':str(path),'parts':len(rows),'companies':len(companies),'payments':len(package['roots'])}
 
 
 def read_package(path):
     path=Path(path)
     with path.open('rb') as stream:raw=stream.read(LIMIT+1)
-    if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 10 MB.')
+    if len(raw)>LIMIT:raise ValueError('O arquivo excede o limite de 100 MB.')
     try:
         package=json.loads(raw.decode('utf-8-sig'))
-        if package.get('format')!='conciliador-payment' or package.get('version')!=1:raise ValueError()
+        if package.get('format')!='conciliador-payment' or package.get('version') not in (1,2):raise ValueError()
         uuid.UUID(package['package_id']);data=package['data']
         if set(data)!=set(MODELS):raise ValueError()
         for name,records in data.items():
-            if not isinstance(records,list) or len(records)>20000:raise ValueError()
+            if not isinstance(records,list) or len(records)>MAX_ROWS:raise ValueError()
             ids=set()
             for row in records:
                 if not isinstance(row,dict) or set(row)!=set(FIELDS[name].split()):raise ValueError()
@@ -96,7 +134,9 @@ def read_package(path):
                     if value is not None and type(value) not in (str,int,bool):raise ValueError()
                     if isinstance(value,str) and len(value)>1000000:raise ValueError()
         indexes={name:{row['id']:row for row in records} for name,records in data.items()}
-        if not 1<=len(data['entries'])<=500 or package['root'] not in indexes['entries']:raise ValueError()
+        if not 1<=len(data['entries'])<=MAX_ROWS or package['root'] not in indexes['entries']:raise ValueError()
+        roots=package.get('roots',[package['root']])
+        if not isinstance(roots,list) or not roots or any(type(i) is not int or i not in indexes['entries'] for i in roots) or len(roots)!=len(set(roots)):raise ValueError()
         for name,records in data.items():
             for row in records:
                 for field,target in (('company_id','companies'),('plan_id','plans'),('workbook_id','workbooks'),('supplier_id','suppliers'),('installment_id','installments')):
@@ -123,7 +163,7 @@ def preview_payment(service,p):
     package,digest=read_package(p['path']);data=package['data'];root=next(row for row in data['entries'] if row['id']==package['root'])
     meta=json.loads(root['formulas_json'] or '{}')
     return dict(digest=digest,companies=[c['name'] for c in data['companies']],supplier=root['supplier_name'],document=meta.get('payment_document',root['document']),
-                period=root['period'],parts=len(data['entries']),accounts=len(data['accounts']),installments=len(data['installments']))
+                period=root['period'],periods=sorted({row['period'] for row in data['entries']}),payments=len(package.get('roots',[package['root']])),parts=len(data['entries']),accounts=len(data['accounts']),installments=len(data['installments']))
 
 
 def import_payment(service,p):
@@ -195,4 +235,4 @@ def import_payment(service,p):
             row.formulas_json=json.dumps(meta,ensure_ascii=False)
             service._audit(session,row,'__imported__',None,package_id,'Importação de arquivo portátil de lançamento')
         root=session.get(Entry,remap('entries',package['root']))
-        return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']))
+        return dict(id=root.id,company=root.company_id,plan=root.plan_id,workbook=root.workbook_id,parts=len(data['entries']),payments=len(package.get('roots',[package['root']])))

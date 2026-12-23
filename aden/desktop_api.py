@@ -148,6 +148,9 @@ def save_payment(s,p,_session=None):
 
 def dispatch(s,request):
     action=request.get('action');p=request.get('payload') or {}
+    if action=='payment_export_excel':
+        from .payment_transfer import export_excel_selection
+        return export_excel_selection(s,p)
     if action in ('payment_transfer_export','payment_transfer_preview','payment_transfer_import'):
         from .payment_transfer import export_payment,preview_payment,import_payment
         return {'payment_transfer_export':export_payment,'payment_transfer_preview':preview_payment,'payment_transfer_import':import_payment}[action](s,p)

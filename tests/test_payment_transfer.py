@@ -93,3 +93,33 @@ class PaymentTransferTests(unittest.TestCase):
   saved=self.export();before=[(e.id,e.revision,e.formulas_json) for e in self.f.s.entries(self.f.c)]
   self.preview();self.assertEqual(self.call('bootstrap')['companies'],[])
   self.assertEqual(before,[(e.id,e.revision,e.formulas_json) for e in self.f.s.entries(self.f.c)])
+ def create_periods(self):
+  import uuid
+  for period in ('2025-12','2026-10','2026-11'):
+   book=self.f.s.create_workbook(self.f.c,self.f.p,period,period)
+   payload=self.f.payload();payload['request_id']=str(uuid.uuid4());payload['form']['payment_date']=period+'-14';payload['form']['document']=period
+   self.f.call('save_payment',workbook=book,period=period,**payload)
+ def test_month_year_and_all_packages_include_every_payment(self):
+  self.create_periods()
+  for mode,period,count in [('month','2026-10',1),('year','2026',2),('all','',3)]:
+   result=self.f.call('payment_transfer_export',range=mode,period=period,path=str(self.file))
+   self.assertEqual(result['payments'],count);self.assertEqual(result['parts'],count*3)
+   self.assertEqual(self.preview()['payments'],count)
+  imported=self.call('payment_transfer_import',path=str(self.file),digest=self.preview()['digest'])
+  self.assertEqual(imported['payments'],3)
+  listing=self.call('list',company=imported['company'],plan=imported['plan'],workbook=imported['workbook'],all_months=True)
+  self.assertEqual(len(listing['rows']),3);self.assertEqual({r['period'] for r in listing['rows']},{'2025-12','2026-10','2026-11'})
+ def test_annual_excel_has_every_month_and_period_validation(self):
+  self.create_periods();path=Path(self.tmp.name)/'annual.xlsx'
+  result=self.f.call('payment_export_excel',range='year',period='2026',path=str(path),allow_pending=True)
+  self.assertEqual(result['rows'],6)
+  from openpyxl import load_workbook
+  workbook=load_workbook(path,read_only=True,data_only=True)
+  try:self.assertEqual(workbook.active.max_row,7)
+  finally:workbook.close()
+  for mode,period in [('year','26'),('month','2026-13'),('month','2024-01'),('bad','2026')]:
+   with self.assertRaises(ValueError):self.f.call('payment_transfer_export',range=mode,period=period,path=str(self.file))
+ def test_version_one_single_payment_remains_importable(self):
+  self.export();data=json.loads(self.file.read_text(encoding='utf-8'));data['version']=1;data.pop('roots',None);self.file.write_text(json.dumps(data),encoding='utf-8')
+  preview=self.preview();self.assertEqual(preview['payments'],1)
+  self.assertEqual(self.call('payment_transfer_import',path=str(self.file),digest=preview['digest'])['payments'],1)

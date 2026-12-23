@@ -36,6 +36,7 @@ import { api } from "./api";
 import DocumentInput from "./DocumentInput";
 import PaymentInlinePreview,{PaymentPreviewToggle} from "./PaymentInlinePreview";
 import PaymentReviewButton from "./PaymentReviewButton";
+import ExportPaymentsDialog,{type ExportSelection} from "./ExportPaymentsDialog";
 import "./payment-review.css";
 import FiscalSelectedNotes from "./FiscalSelectedNotes";
 import FiscalSortHeader,{type FiscalSort} from "./FiscalSortHeader";
@@ -201,6 +202,7 @@ function App() {
   }
   const [planLoading,setPlanLoading]=useState(false);
   const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
+  const [exportDialog,setExportDialog]=useState(false);
   useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
   const [welcomeRevealed,setWelcomeRevealed]=useState(false);
   const [paymentStep,setPaymentStep]=useState(0);
@@ -256,7 +258,7 @@ function App() {
     planCompany = useRef(0),
     formRef = useRef<HTMLFormElement>(null),
     snapshot = useRef("");
-  const pendingOrigin=useRef<{id:number;company:number;plan:number;workbook:number;company_name:string}|null>(null);
+  const pendingOrigin=useRef<{id:number;company:number;plan:number;workbook:number;company_name:string;list_only?:boolean}|null>(null);
   const activeCompany = companies.find((c) => c.id === company),
     activeBook = books.find((b) => b.id === book);
   const scope = { company, plan };
@@ -611,6 +613,12 @@ function App() {
     const requested=pendingOrigin.current;
     if(!requested||busy||company!==requested.company||plan!==requested.plan||book!==requested.workbook||!books.some(row=>row.id===requested.workbook))return;
     pendingOrigin.current=null;
+    if(requested.list_only){
+      setPage('list');setAllMonths(true);
+      const token=epoch.current;
+      void api('list',{...scope,workbook:requested.workbook,all_months:true}).then(result=>{if(token===epoch.current)setEntries(result.rows);}).catch(error=>{if(token===epoch.current)setError(String(error));});
+      notify('Pagamentos importados. Todos os meses estão disponíveis na lista.');return;
+    }
     notify(`Abrindo lançamento em ${requested.company_name}.`);
     void openEntry(requested.id);
   },[company,plan,book,books,busy]);
@@ -810,39 +818,20 @@ function App() {
     setFiscal(null);
     setModal("fiscal");
   }
-  async function exportRows(allow = false) {
-    await work("Exportando planilha", async () => {
-      const path = await saveFile({
-        defaultPath: `Pagamentos-${activeBook?.period || ""}.xlsx`,
-        filters: [{ name: "Excel", extensions: ["xlsx"] }],
-      });
-      if (!path) return;
-      try {
-        await api("export", {
-          ...scope,
-          workbook: book,
-          path,
-          allow_pending: allow,
-        });
-        notify("Planilha exportada.");
-      } catch (e) {
-        if (String(e).includes("pendências") && !allow) {
-          if (
-            await confirmNative(String(e) + " Exportar com pendências?", {
-              title: "Conferência",
-              kind: "warning",
-            })
-          ) {
-            await api("export", {
-              ...scope,
-              workbook: book,
-              path,
-              allow_pending: true,
-            });
-            notify("Exportado com relatório de pendências.");
-          }
-        } else throw e;
+  async function exportSelection(selection:ExportSelection) {
+    await work("Exportando",async()=>{
+      const portable=selection.format==='conciliador';
+      const extension=portable?'conciliador':'xlsx';
+      const path=await saveFile({defaultPath:`Pagamentos-${selection.period||'todos'}.${extension}`,filters:[{name:portable?'Conciliador':'Excel',extensions:[extension]}]});
+      if(!path)return;
+      const action=portable?'payment_transfer_export':'payment_export_excel';
+      const payload={...scope,range:selection.range,period:selection.period,path};
+      try{await api(action,payload);}
+      catch(error){
+        if(!portable&&String(error).includes('pend')&&await confirmNative(String(error),{title:'Exportar com pendências?',kind:'warning'}))await api(action,{...payload,allow_pending:true});
+        else throw error;
       }
+      setExportDialog(false);notify(portable?'Arquivo do Conciliador salvo com os pagamentos do período.':'Planilha Excel exportada.');
     });
   }
   async function exportPortablePayment(id:number){
@@ -855,9 +844,11 @@ function App() {
     if(!path||Array.isArray(path))return;
     await work('Importando lançamento',async()=>{
       const preview=await api('payment_transfer_preview',{path});
-      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\nFornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\nCompetência: ${preview.period}\n${preview.parts} partidas · ${preview.accounts} contas · ${preview.installments} parcelas\n\nImportar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
+      const periods=preview.periods||[preview.period];
+      const periodLabel=periods.length>1?`${periods[0]} até ${periods[periods.length-1]} (${periods.length} meses)`:periods[0];
+      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\n${preview.payments||1} pagamento(s) · ${preview.parts} partidas\nPeríodo: ${periodLabel}\n${preview.accounts} contas · ${preview.installments} parcelas\n\n${(preview.payments||1)===1?`Fornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\n\n`:''}Importar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
       const result=await api('payment_transfer_import',{path,digest:preview.digest});
-      pendingOrigin.current={...result,company_name:preview.companies.join(', ')};
+      pendingOrigin.current={...result,company_name:preview.companies.join(', '),list_only:result.payments>1};
       await boot();setAllMonths(true);setPage('list');
       localStorage.setItem('aden.activeCompany',String(result.company));
       if(company!==result.company)setCompany(result.company);
@@ -876,6 +867,7 @@ function App() {
   );
   return (
     <div className="app" data-welcome={welcomeRevealed?"revealed":"waiting"}>
+      {exportDialog&&<ExportPaymentsDialog period={activeBook?.period||''} busy={!!busy} onClose={()=>setExportDialog(false)} onExport={selection=>void exportSelection(selection)}/>}
       <ContiaWelcome ready={!loading&&!lumenStarting} onReveal={()=>setWelcomeRevealed(true)}/>
       <header className="topbar">
         <a
@@ -995,9 +987,9 @@ function App() {
                   </div>
                   <button
                     className="quiet"
-                    disabled={!book || !!busy || allMonths}
-                    title={allMonths ? "Selecione um mês para exportar" : "Exportar mês selecionado"}
-                    onClick={() => void exportRows()}
+                    disabled={!plan || !!busy}
+                    title="Exportar lançamentos por mês, ano ou todos"
+                    onClick={() => setExportDialog(true)}
                   >
                     <Download size={16} />
                     Exportar

@@ -66,7 +66,18 @@ def main():
             assert len(restored['parts'])==3
             assert restored['form']['document']==opened['form']['document']
             assert restored['intercompany']
-        print('PASS packaged backend: payment, review, portable export and import into clean database with linked companies; temporary fictional data only.')
+            month_book=fixture.s.create_workbook(fixture.c,fixture.p,'Novembro','2026-11')
+            later=fixture.payload();later['form']['payment_date']='2026-11-14'
+            call('save_payment',workbook=month_book,period='2026-11',**later)
+            annual=str(Path(portable)/'annual.conciliador');annual_destination=str(Path(portable)/'annual-clean')
+            exported=call('payment_transfer_export',range='year',period='2026',path=annual)
+            assert exported['payments']==2
+            annual_preview=call('payment_transfer_preview',_directory=annual_destination,path=annual)
+            annual_import=call('payment_transfer_import',_directory=annual_destination,path=annual,digest=annual_preview['digest'])
+            listing=call('list',_directory=annual_destination,company=annual_import['company'],plan=annual_import['plan'],workbook=annual_import['workbook'],all_months=True)
+            assert {row['period'] for row in listing['rows']}=={'2026-10','2026-11'}
+            assert len(listing['rows'])==2
+        print('PASS packaged backend: payment, review, individual and annual portable export/import with linked companies and every selected month; fictional data only.')
     finally:
         fixture.tearDown()
 
