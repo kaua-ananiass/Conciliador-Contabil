@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   save as saveFile,
+  open as openFile,
   confirm as confirmNative,
 } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
@@ -610,7 +611,7 @@ function App() {
     const requested=pendingOrigin.current;
     if(!requested||busy||company!==requested.company||plan!==requested.plan||book!==requested.workbook||!books.some(row=>row.id===requested.workbook))return;
     pendingOrigin.current=null;
-    notify(`Contrapartida vinculada: abrindo o pagamento de origem em ${requested.company_name}.`);
+    notify(`Abrindo lançamento em ${requested.company_name}.`);
     void openEntry(requested.id);
   },[company,plan,book,books,busy]);
   async function openEntry(id: number) {
@@ -844,6 +845,27 @@ function App() {
       }
     });
   }
+  async function exportPortablePayment(id:number){
+    const path=await saveFile({title:'Levar lançamento para outro computador',defaultPath:`lancamento-${id}.conciliador`,filters:[{name:'Lançamento do Conciliador',extensions:['conciliador']}]});
+    if(!path)return;
+    await work('Exportando lançamento',async()=>{const result=await api('payment_transfer_export',{...scope,id,path});notify(`Arquivo salvo com ${result.parts} partidas e os códigos das contas.`);});
+  }
+  async function importPortablePayment(){
+    const path=await openFile({title:'Importar lançamento de outro computador',multiple:false,filters:[{name:'Lançamento do Conciliador',extensions:['conciliador']}]});
+    if(!path||Array.isArray(path))return;
+    await work('Importando lançamento',async()=>{
+      const preview=await api('payment_transfer_preview',{path});
+      if(!await confirmNative(`Empresa(s): ${preview.companies.join(', ')}\nFornecedor: ${preview.supplier}\nDocumento: ${preview.document||'Sem documento'}\nCompetência: ${preview.period}\n${preview.parts} partidas · ${preview.accounts} contas · ${preview.installments} parcelas\n\nImportar para a base local? Os lançamentos existentes serão preservados.`,{title:'Importar lançamento',kind:'info'}))return;
+      const result=await api('payment_transfer_import',{path,digest:preview.digest});
+      pendingOrigin.current={...result,company_name:preview.companies.join(', ')};
+      await boot();setAllMonths(true);setPage('list');
+      localStorage.setItem('aden.activeCompany',String(result.company));
+      if(company!==result.company)setCompany(result.company);
+      else if(plan!==result.plan)setPlan(result.plan);
+      else setBook(result.workbook);
+      notify('Lançamento importado com as partidas e contas.');
+    });
+  }
   const invalidDateRange=!!(dateFrom&&dateTo&&dateFrom>dateTo);
   const hasSearch=!!(filter||dateFrom||dateTo);
   const visible = entries.filter((e) => withinPaymentDates(e.payment_date,dateFrom,dateTo) &&
@@ -980,6 +1002,7 @@ function App() {
                     <Download size={16} />
                     Exportar
                   </button>
+                  <button type="button" className="quiet" disabled={!!busy} onClick={()=>guard(()=>void importPortablePayment())} title="Abrir arquivo .conciliador de outro computador"><Download size={16}/>Importar lançamento</button>
                 </div>
                 <div className="payment-date-range">
                   <DateRangeField label="De" ariaLabel="Data inicial dos lançamentos" value={dateFrom} onChange={setDateFrom} onEnter={()=>dateToInput.current?.focus()}/>
@@ -1035,6 +1058,7 @@ function App() {
                               >
                                 <ArrowUpRight size={17} />
                               </button>
+                              <button type="button" className="icon" disabled={!!busy} aria-label={'Exportar lançamento '+e.id} title="Levar lançamento para outro computador" onClick={()=>void exportPortablePayment(e.id)}><Download size={15}/></button>
                             </div></td>
                           </tr>{expandedPayments.has(e.id)&&<PaymentInlinePreview id={e.id} scope={scope} accounts={accounts}/>}</React.Fragment>
                         ))}

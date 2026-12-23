@@ -3,6 +3,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,10 +21,10 @@ def main():
     try:
         payload = fixture.relation_payload()
 
-        def call(action, **values):
+        def call(action, _directory=None, **values):
             request = {'action': action, 'payload': {**fixture.scope, **values}}
             result = subprocess.run(
-                [str(backend), '--data-dir', fixture.tmp.name],
+                [str(backend), '--data-dir', _directory or fixture.tmp.name],
                 input=json.dumps(request).encode('utf-8'), capture_output=True,
                 timeout=60, cwd=backend.parent,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
@@ -56,7 +57,16 @@ def main():
         assert call('payment', id=created['id'])['form']['reviewed'] is False
         call('payment_review', id=created['id'], revision=reviewed['revisions'][str(created['id'])], reviewed=True)
         assert call('payment', id=created['id'])['form']['reviewed'] is True
-        print('PASS packaged backend: save, list, origin navigation, reopen, preview and review toggle; temporary fictional data only.')
+        with tempfile.TemporaryDirectory() as portable:
+            path=str(Path(portable)/'payment.conciliador');destination=str(Path(portable)/'clean')
+            call('payment_transfer_export',id=created['id'],path=path)
+            preview=call('payment_transfer_preview',_directory=destination,path=path)
+            imported=call('payment_transfer_import',_directory=destination,path=path,digest=preview['digest'])
+            restored=call('payment',_directory=destination,company=imported['company'],plan=imported['plan'],id=imported['id'])
+            assert len(restored['parts'])==3
+            assert restored['form']['document']==opened['form']['document']
+            assert restored['intercompany']
+        print('PASS packaged backend: payment, review, portable export and import into clean database with linked companies; temporary fictional data only.')
     finally:
         fixture.tearDown()
 
