@@ -202,6 +202,7 @@ function App() {
   }
   const [planLoading,setPlanLoading]=useState(false);
   const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
+  const [deleteMonth,setDeleteMonth]=useState("");
   const [exportDialog,setExportDialog]=useState(false);
   useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
   const [welcomeRevealed,setWelcomeRevealed]=useState(false);
@@ -870,6 +871,16 @@ function App() {
   );
   return (
     <div className="app" data-welcome={welcomeRevealed?"revealed":"waiting"}>
+      {modal==="delete-month"&&<Modal title="Excluir mês completo" subtitle="Todos os pagamentos e partidas da competência serão excluídos, incluindo contrapartidas vinculadas entre empresas." onClose={()=>setModal("")}>
+        <label>Mês dos lançamentos<select aria-label="Mês a excluir" value={deleteMonth} onChange={e=>setDeleteMonth(e.target.value)}>{[...new Set(books.map(b=>b.period))].sort().reverse().map(period=><option key={period} value={period}>{period.split('-').reverse().join('/')}</option>)}</select></label>
+        <p>A exclusão inclui todos os lançamentos do mês, mesmo os ocultos pelos filtros.</p>
+        <div className="modal-actions"><button className="secondary" onClick={()=>setModal("")}>Cancelar</button><button className="danger" disabled={!!busy||!deleteMonth} onClick={()=>void work("Excluindo mês",async()=>{
+          const preview=await api("delete_month_preview",{...scope,period:deleteMonth});
+          if(!preview.parts){notify("Este mês não tem lançamentos.");return;}
+          if(!await confirmNative(`Excluir TODOS os lançamentos de ${deleteMonth.split('-').reverse().join('/')} da empresa selecionada? São ${preview.parts} partidas, incluindo ${preview.external_parts} vinculadas em outras empresas. Os filtros não limitam esta exclusão.`,{title:'Confirmar exclusão do mês completo',kind:'warning'}))return;
+          await api("delete_month",{...scope,period:deleteMonth,revisions:preview.revisions});setModal("");await refreshList();notify("Lançamentos do mês excluídos.");
+        })}>Excluir mês completo</button></div>
+      </Modal>}
       {exportDialog&&<ExportPaymentsDialog period={activeBook?.period||''} busy={!!busy} onClose={()=>setExportDialog(false)} onExport={selection=>void exportSelection(selection)}/>}
       <ContiaWelcome ready={!loading&&!lumenStarting} onReveal={()=>setWelcomeRevealed(true)}/>
       <header className="topbar">
@@ -997,6 +1008,7 @@ function App() {
                     <Download size={16} />
                     Exportar
                   </button>
+                  <button type="button" className="quiet" disabled={!plan||!books.length||!!busy} title="Excluir todos os lançamentos de um mês" onClick={()=>{setDeleteMonth(activeBook?.period||books[0]?.period||'');setModal('delete-month');}}><Trash2 size={16}/>Excluir mês</button>
                   <button type="button" className="quiet" disabled={!!busy} onClick={()=>guard(()=>void importPortablePayment())} title="Abrir arquivo .conciliador de outro computador"><Download size={16}/>Importar lançamento</button>
                 </div>
                 <div className="payment-date-range">

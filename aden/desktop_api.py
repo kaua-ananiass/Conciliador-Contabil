@@ -251,6 +251,34 @@ def dispatch(s,request):
         s.export(c,book.period,path,p.get('allow_pending') is True,entry_ids=[e.id for e in rows])
         from .excel_io import compact_ledger_rows
         return dict(path=str(path),rows=len(compact_ledger_rows(rows)),source_parts=len(rows))
+    if action in ('delete_month_preview','delete_month'):
+        from .domain import validate_period
+        from . import intercompany
+        period=str(p.get('period',''));validate_period(period)
+        if action=='delete_month':s.db.backup('antes_excluir_mes_completo')
+        with s.db.Session.begin() as session:
+            session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+            s._plan(session,c,plan)
+            rows=list(session.scalars(select(Entry).where(Entry.company_id==c,Entry.plan_id==plan,Entry.period==period,Entry.deleted==False)))
+            targets={e.id:e for e in rows}
+            for e in list(rows):
+                source=json.loads(e.formulas_json or '{}').get('intercompany_source')
+                if source:
+                    original=session.get(Entry,int(source))
+                    if not original or original.deleted:raise ValueError('Pagamento de origem indisponível. Revise o vínculo.')
+                    targets[original.id]=original
+            for e in list(targets.values()):
+                if e.group_id:
+                    for part in session.scalars(select(Entry).where(Entry.company_id==e.company_id,Entry.group_id==e.group_id,Entry.deleted==False)):targets[part.id]=part
+            for e in list(targets.values()):
+                for peer in intercompany.peers(session,e):targets[peer.id]=peer
+            revisions={str(e.id):e.revision for e in targets.values()}
+            if action=='delete_month_preview':return dict(revisions=revisions,parts=len(targets),external_parts=sum(e.company_id!=c for e in targets.values()),period=period)
+            if revisions!=p.get('revisions',{}):raise ValueError('Os lançamentos mudaram. Confirme novamente.')
+            for e in targets.values():
+                s._audit(session,e,'__deleted__',False,True,'Excluir mês completo '+period)
+                e.deleted=True;e.revision+=1
+            return dict(parts=len(targets),period=period)
     if action=='delete':
         e,rows=payment_rows(s,c,p['id'])
         if json.loads(e.formulas_json or '{}').get('intercompany_source'):

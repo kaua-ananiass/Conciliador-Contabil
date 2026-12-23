@@ -36,6 +36,16 @@ class IntercompanyTests(DesktopAPITests):
         with self.assertRaisesRegex(ValueError,'origem'):
             self.call('payment',company=self.payer,plan=self.payer_plan,id=peer.id,_open_origin=True)
 
+    def test_delete_month_from_counterpart_removes_full_payment(self):
+        self.call('save_payment',**self.relation_payload())
+        scope=dict(company=self.payer,plan=self.payer_plan,workbook=self.payer_book)
+        preview=self.call('delete_month_preview',**scope)
+        self.assertEqual(preview['parts'],4)
+        self.assertEqual(preview['external_parts'],3)
+        self.call('delete_month',**scope,revisions=preview['revisions'])
+        self.assertEqual(self.s.entries(self.c),[])
+        self.assertEqual(self.s.entries(self.payer),[])
+
     def relation_payload(self):
         self.payer=self.s.create_company('Empresa Alfa',seed_rules=False)
         self.payer_plan=self.s.plans(self.payer)[0].id

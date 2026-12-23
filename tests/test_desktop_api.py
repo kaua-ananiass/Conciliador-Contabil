@@ -15,6 +15,19 @@ class DesktopAPITests(unittest.TestCase):
   self.assertEqual([(e.id,e.revision,e.formulas_json) for e in self.s.entries(self.c)],before)
   other=self.s.create_company('Outra empresa',seed_rules=False);other_plan=self.s.plans(other)[0].id
   with self.assertRaises(ValueError):self.call('payment_preview',company=other,plan=other_plan,id=saved['id'])
+ def test_delete_month_atomic_and_scoped(self):
+  self.call('save_payment',**self.payload())
+  other=self.s.create_workbook(self.c,self.p,'Novembro','2026-11')
+  data=self.payload();data['form']['payment_date']='2026-11-10'
+  self.call('save_payment',**{**data,'workbook':other,'period':'2026-11'})
+  preview=self.call('delete_month_preview')
+  self.assertEqual(preview['parts'],3)
+  with self.assertRaises(ValueError):self.call('delete_month',revisions={})
+  self.assertEqual(len(self.s.entries(self.c)),6)
+  self.call('delete_month',revisions=preview['revisions'])
+  self.assertEqual(len(self.s.entries(self.c)),3)
+  self.assertTrue(all(e.period=='2026-11' for e in self.s.entries(self.c)))
+  self.assertEqual(self.call('delete_month_preview')['parts'],0)
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.db=Database(self.tmp.name);self.s=Service(self.db);self.c=self.s.create_company('Empresa teste',seed_rules=False);self.p=self.s.plans(self.c)[0].id;self.b=self.s.create_workbook(self.c,self.p,'Outubro','2026-10')
   for code in ('81','274','786'):self.s.save_account(self.c,self.p,dict(code=code,description='Conta '+code,verified=True,kind='analitica'))
