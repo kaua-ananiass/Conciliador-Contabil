@@ -1020,7 +1020,7 @@ function App() {
                   {(dateFrom||dateTo)&&<button type="button" className="quiet" onClick={()=>{setDateFrom('');setDateTo('');}}>Limpar período</button>}
                   {invalidDateRange?<span role="alert">A data inicial não pode ser posterior à final.</span>:<small>Filtrar pela data do pagamento.</small>}
                 </div>
-                <div className="payment-view-switch" role="group" aria-label="Visualiza??o dos lan?amentos"><button className={paymentView==='list'?'secondary':'quiet'} aria-pressed={paymentView==='list'} onClick={()=>setPaymentView('list')}>Lista</button><button className={paymentView==='map'?'secondary':'quiet'} aria-pressed={paymentView==='map'} onClick={()=>setPaymentView('map')}>Mapa de v?nculos</button></div>
+                <div className="payment-view-switch" role="group" aria-label="Visualização dos lançamentos"><button className={paymentView==='list'?'secondary':'quiet'} aria-pressed={paymentView==='list'} onClick={()=>setPaymentView('list')}>Lista</button><button className={paymentView==='map'?'secondary':'quiet'} aria-pressed={paymentView==='map'} onClick={()=>setPaymentView('map')}>Mapa de vínculos</button></div>
                 {paymentView==='map'?<PaymentLinkMap company={company} plan={plan} rows={visible} onOpen={node=>{
                   if(node.company===company&&node.plan===plan){void loadEntry(node.entry!);return;}
                   pendingOrigin.current={id:node.entry!,company:node.company!,plan:node.plan!,workbook:node.workbook!,company_name:node.title};
