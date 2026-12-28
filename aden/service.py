@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import select,func
 from .models import Company,Plan,Account,Supplier,Alias,Bank,Entry,Rule,Decision,ImportBatch,Workbook,BankRule,Installment
 from .domain import normalize,text,money,parse_date,validate_period,operation_type,compose_history,br_money
-from .excel_io import read_ledger,write_ledger,read_catalog,compact_ledger_rows
+from .excel_io import read_ledger,write_ledger,read_catalog,compact_ledger_rows,group_ledger_rows
 from .parcelamentos import InstallmentsMixin,document_matches
 from .history_suggestions import HistorySuggestionsMixin
 from .installment_sync import InstallmentSyncMixin
@@ -184,6 +184,7 @@ class Service(InstallmentsMixin,HistorySuggestionsMixin,InstallmentSyncMixin):
         for e in rows:
             if json.loads(e.formulas_json or '{}').get('split_role') and e.group_id:anchors[e.group_id]=min(anchors.get(e.group_id,e.id),e.id)
         rows.sort(key=lambda e:(anchors.get(e.group_id,e.id),{'total':0,'principal':1,'charge':2}.get(json.loads(e.formulas_json or '{}').get('split_role'),0),e.id))
+        rows=group_ledger_rows(rows)
         n=normalize(search)
         return [e for e in rows if not n or n in normalize(' '.join(str(getattr(e,k) or '') for k in ('supplier_name','document','description','bank_name','debit','credit','group_id')))]
 

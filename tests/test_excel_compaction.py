@@ -10,6 +10,39 @@ import tests.test_desktop_api as fixtures
 
 
 class ExcelCompactionTests(unittest.TestCase):
+    def test_late_multiple_parts_remain_next_to_original_in_every_export(self):
+        import uuid
+        first=self.payment()
+        second_data=self.f.payload()
+        second_data['form'].update(payment_date='04/11/2026',document='OTHER',supplier_name='OUTRO FORNECEDOR')
+        second=self.f.call('save_payment',**second_data)
+        opened=self.f.call('payment',id=first['id'])
+        data=dict(workbook=opened['workbook'],id=first['id'],revisions=opened['revisions'],request_id=str(uuid.uuid4()),form=opened['form'],parts=opened['parts'])
+        data['parts'][0]['amount']='30.000,40'
+        data['parts'].append(dict(side='debit',code='274',amount='50,00',name='Juros posteriores'))
+        self.f.call('save_payment',**data)
+        rows=self.f.s.entries(self.f.c)
+        first_group=next(row.group_id for row in rows if row.id==first['id'])
+        positions=[index for index,row in enumerate(rows) if row.group_id==first_group]
+        self.assertEqual(positions,list(range(3)))
+        self.assertGreater(rows[2].id,second['id'])
+        snapshots=[(row.id,row.revision,row.amount_cents) for row in rows]
+        for mode,period in [('month','2026-11'),('year','2026'),('all','')]:
+            self.f.call('payment_export_excel',range=mode,period=period,path=str(self.path))
+            book=load_workbook(self.path)
+            try:
+                self.assertEqual([book.active.cell(index,2).value for index in range(2,5)],['FORNECEDOR EXEMPLO']*3)
+                self.assertEqual(book.active.cell(4,8).value,'274')
+                self.assertEqual(book.active.cell(5,2).value,'OUTRO FORNECEDOR')
+            finally:book.close()
+        self.assertEqual(snapshots,[(row.id,row.revision,row.amount_cents) for row in self.f.s.entries(self.f.c)])
+
+    def test_export_groups_interleaved_multiple_rows_without_merging_values(self):
+        first=self.row(1,amount_cents=6000)
+        unrelated=self.row(2,group_id='other',debit='99',credit='131')
+        charge=self.row(10,debit='274',amount_cents=4000)
+        credit=self.row(11,debit='',credit='131')
+        self.assertEqual([row.id for row in compact_ledger_rows([first,unrelated,charge,credit])],[1,10,11,2])
     def setUp(self):
         self.f=fixtures.DesktopAPITests();self.f.setUp()
         self.f.s.save_account(self.f.c,self.f.p,dict(code='131',description='Banco de teste',verified=True,kind='analitica'))

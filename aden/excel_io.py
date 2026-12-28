@@ -91,9 +91,18 @@ def read_ledger(path,period=None):
         return {'rows':rows,'sheets':sheets,'issues':issues,'hash':hashlib.sha256(path.read_bytes()).hexdigest()}
     finally:formula_book.close();value_book.close()
 
+def group_ledger_rows(entries):
+    """Keep each scoped payment contiguous at its first occurrence, including late parts."""
+    groups={}
+    for index,entry in enumerate(entries):
+        key=('group',*(getattr(entry,field,None) for field in ('company_id','plan_id','workbook_id','period','group_id'))) if entry.group_id else ('single',index)
+        groups.setdefault(key,[]).append(entry)
+    return [entry for rows in groups.values() for entry in rows]
+
+
 def compact_ledger_rows(entries):
     """Present a simple D/C pair as one Excel row; never modify stored entries."""
-    entries=list(entries);groups={};replacements={};removed=set()
+    entries=group_ledger_rows(entries);groups={};replacements={};removed=set()
     for index,entry in enumerate(entries):
         if not entry.group_id:continue
         key=tuple(getattr(entry,field,None) for field in ('company_id','plan_id','workbook_id','period','group_id'))

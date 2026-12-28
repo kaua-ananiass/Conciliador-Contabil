@@ -1,10 +1,8 @@
-Vínculos em uma aba própria com mapa em tela inteira
+Partidas múltiplas juntas na exportação Excel
 
-- Aba Vínculos na navegação principal, ao lado de Parcelamentos.
-- Mapa ocupa toda a área abaixo do cabeçalho.
-- Filtros flutuantes por mês e por fornecedor, nota ou banco.
-- Consulta independente da seleção da lista de lançamentos.
-- Todos os meses carregados ao abrir, com agrupamento por fornecedor.
-- Zoom, arraste e abertura dos pagamentos preservados.
+- Partidas adicionadas posteriormente permanecem junto do lançamento original.
+- Correção nas exportações por mês, por ano e de todos os meses.
+- Valores, contas, documentos e cores dos lançamentos preservados.
+- Pagamentos de empresas, planos e competências diferentes não são misturados.
 
-O seletor de empresas permanece disponível no cabeçalho. A visualização não altera lançamentos.
+Exporte novamente a planilha para aplicar a nova organização aos lançamentos existentes.
