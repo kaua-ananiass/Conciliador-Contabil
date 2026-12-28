@@ -1,6 +1,6 @@
 [package]
 name = "aden-studio"
-version = "0.5.1"
+version = "0.5.2"
 description = "Conciliador Contábil"
 edition = "2021"
 [build-dependencies]

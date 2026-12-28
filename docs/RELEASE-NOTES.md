@@ -1,8 +1,8 @@
-Correções visuais nos relatórios
+Valores do gráfico acompanhando o cursor
 
-- A caixa com fornecedor e valor não é mais cortada pelo gráfico.
-- Posição ajustada aos limites da janela, inclusive para nomes longos.
-- Campos de período De / Até iguais aos da tela de Lançamentos.
-- Digitação em dd/mm/aaaa e Enter para avançar da data inicial à final.
+- O card de fornecedor e valores aparece junto da posição do mouse.
+- O card acompanha o movimento sobre a barra.
+- Nas bordas da janela, muda de lado para não ser cortado.
+- Navegação por teclado e filtros de período preservados.
 
 Gráficos, filtros e exportação de relatórios preservados.
