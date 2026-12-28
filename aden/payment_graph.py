@@ -6,6 +6,8 @@ from .desktop_api import scope, payment_rows, plain
 
 
 def payment_graph(service, payload):
+    if 'ids' in payload:
+        return all_payment_links(service,payload)
     company,plan,_=scope(service,payload)
     selected, _=payment_rows(service,company,payload['id'])
     if selected.plan_id!=plan:raise ValueError('Pagamento fora do plano selecionado.')
@@ -68,3 +70,42 @@ def payment_graph(service, payload):
             nodes.append(dict(id='missing',x=40,y=height+160,kind='missing',title='Vínculo ausente',supplier='Origem ou contrapartida não disponível.'))
             edges.append(dict(source='origin',target='missing',state='error',label='Vínculo incompleto'))
         return dict(nodes=nodes,edges=edges,warnings=warnings,linked=bool(link or metadata.get('intercompany_source')))
+
+
+def all_payment_links(service,payload):
+    company,plan,_=scope(service,payload)
+    identifiers=payload.get('ids')
+    if not isinstance(identifiers,list) or len(identifiers)>10000:
+        raise ValueError('Seleção inválida de pagamentos para o mapa.')
+    identifiers=list(dict.fromkeys(int(value) for value in identifiers))
+    # Validate the entire selection before returning information about other companies.
+    with service.db.Session() as session:
+        rows=list(session.scalars(select(Entry).where(Entry.id.in_(identifiers),Entry.company_id==company,Entry.plan_id==plan,Entry.deleted==False)))
+        if len(rows)!=len(identifiers):raise ValueError('A seleção mudou ou contém pagamentos de outra empresa. Atualize a lista.')
+    nodes=[];edges=[];warnings=[];seen=set();graphs=[];unlinked=0
+    row_map={row.id:row for row in rows}
+    for identifier in identifiers:
+        row=row_map[identifier]
+        metadata=json.loads(row.formulas_json or '{}')
+        if not metadata.get('intercompany_link') and not metadata.get('intercompany_source'):
+            unlinked+=1
+            continue
+        graph=payment_graph(service,dict(company=company,plan=plan,id=identifier))
+        origin=graph['nodes'][0];key=(origin['company'],origin['entry'])
+        if key in seen:continue
+        seen.add(key)
+        if not graph['linked']:unlinked+=1;continue
+        graphs.append(graph)
+    y=0
+    for index in range(0,len(graphs),2):
+        band=graphs[index:index+2];height=0
+        for column,graph in enumerate(band):
+            prefix=f'link-{index+column}-'
+            for node in graph['nodes']:
+                nodes.append({**node,'id':prefix+node['id'],'x':node['x']+column*850,'y':node['y']+y})
+            edges.extend({**edge,'source':prefix+edge['source'],'target':prefix+edge['target']} for edge in graph['edges'])
+            origin=graph['nodes'][0]
+            warnings.extend(f"{origin['supplier']} · {origin['document'] or 'Sem documento'}: {message}" for message in graph['warnings'])
+            height=max(height,max(node['y']+145 for node in graph['nodes'])+100)
+        y+=height
+    return dict(nodes=nodes,edges=edges,warnings=warnings,linked=bool(graphs),groups=len(graphs),unlinked=unlinked)

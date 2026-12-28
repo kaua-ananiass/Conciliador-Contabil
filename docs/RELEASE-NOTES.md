@@ -1,10 +1,9 @@
-Mapa de vinculos dos lancamentos
+Todos os vínculos em um mapa com visual glass
 
-- Alternancia entre Lista e Mapa de vinculos.
-- Pagamento original, partidas e contrapartida entre empresas conectados.
-- Contas, documentos, valores e empresa nos blocos.
-- Avisos de vinculos ausentes ou divergentes.
-- Navegacao arrastando o fundo, zoom e centralizacao.
-- Abra o pagamento pela seta do bloco.
+- Opção Todos os vínculos, reunindo as conexões dos pagamentos filtrados.
+- Árvores distribuídas em colunas, sem sobreposição dos blocos.
+- Contagem de vínculos e pagamentos sem contrapartida.
+- Cards translúcidos com efeito de vidro, bordas suaves e conexões iluminadas.
+- Seleção individual, zoom, arraste e abertura dos lançamentos preservados.
 
-Selecione um pagamento dos filtros atuais para ver sua arvore de vinculos reais.
+Para ver todos os meses, selecione Todos os meses e limpe os filtros de data ou fornecedor.
