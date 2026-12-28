@@ -87,4 +87,4 @@ fn aden_legacy()->Result<(),String>{
     Command::new(exe).arg("--data-dir").arg(std::env::var_os("ADEN_DATA_DIR").map(PathBuf::from).unwrap_or(root.join("dados"))).spawn().map_err(|_|"Não foi possível abrir o editor anterior.".to_string())?;
     Ok(())
 }
-fn main(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).invoke_handler(tauri::generate_handler![aden_request,aden_legacy,guia_chatgpt]).run(tauri::generate_context!()).expect("Falha ao abrir Conciliador Contábil");}
+fn main(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_updater::Builder::new().build()).invoke_handler(tauri::generate_handler![aden_request,aden_legacy,guia_chatgpt]).run(tauri::generate_context!()).expect("Falha ao abrir Conciliador Contábil");}

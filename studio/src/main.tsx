@@ -1,3 +1,4 @@
+import { AppUpdater } from './AppUpdater';
 import React, { useEffect, useRef, useState, useMemo, useId } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -871,6 +872,7 @@ function App() {
   );
   return (
     <div className="app" data-welcome={welcomeRevealed?"revealed":"waiting"}>
+      <AppUpdater settings={page==='settings'} blocked={page==='form'||!!busy}/>
       {modal==="delete-month"&&<Modal title="Excluir mês completo" subtitle="Todos os pagamentos e partidas da competência serão excluídos, incluindo contrapartidas vinculadas entre empresas." onClose={()=>setModal("")}>
         <label>Mês dos lançamentos<select aria-label="Mês a excluir" value={deleteMonth} onChange={e=>setDeleteMonth(e.target.value)}>{[...new Set(books.map(b=>b.period))].sort().reverse().map(period=><option key={period} value={period}>{period.split('-').reverse().join('/')}</option>)}</select></label>
         <p>A exclusão inclui todos os lançamentos do mês, mesmo os ocultos pelos filtros.</p>
@@ -1831,6 +1833,7 @@ function App() {
                   </div>
                 ))}
               </section>
+              <div id="app-update-settings"/>
               <div className="settings-foot">
                 <Info size={16} />
                 <p>

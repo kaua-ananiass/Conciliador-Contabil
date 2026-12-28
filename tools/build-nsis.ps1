@@ -1,6 +1,11 @@
 param([string]$PythonExe='', [int]$Jobs=4)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+ $localSigningKey=Join-Path $env:USERPROFILE '.conciliador-signing/updater.key'
+ if (-not (Test-Path -LiteralPath $localSigningKey)) { throw 'Chave de assinatura de atualizacao nao encontrada.' }
+ $env:TAURI_SIGNING_PRIVATE_KEY=$localSigningKey
+}
 if (-not $PythonExe) { $PythonExe=Join-Path $projectRoot '.venv\Scripts\python.exe' }
 Push-Location -LiteralPath $projectRoot
 try {

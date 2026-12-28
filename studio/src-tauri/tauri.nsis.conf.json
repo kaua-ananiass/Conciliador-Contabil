@@ -22,6 +22,7 @@
         ],
         "installerIcon": "icons/icon.ico"
       }
-    }
+    },
+    "createUpdaterArtifacts": true
   }
 }

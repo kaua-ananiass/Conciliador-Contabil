@@ -1,12 +1,15 @@
 {
   "identifier": "main",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-save",
     "dialog:allow-open",
     "dialog:allow-confirm",
     "core:window:allow-destroy",
-    "core:window:allow-set-theme"
+    "core:window:allow-set-theme",
+    "updater:default"
   ]
 }

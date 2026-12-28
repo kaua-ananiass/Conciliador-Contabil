@@ -1,0 +1,51 @@
+name: Publicar atualização assinada
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Conferir versão e assinatura
+        shell: pwsh
+        run: |
+          $version=(Get-Content studio/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag diferente da versão do aplicativo.' }
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Configure a chave de assinatura nos secrets do repositório.' }
+          python tools/check_publication.py
+      - name: Instalar serviços Python
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          Get-Content requirements.txt | Where-Object { $_ -notmatch '^PySide6' } | Set-Content requirements-release.txt
+          .venv/Scripts/python -m pip install -r requirements-release.txt pyinstaller
+      - name: Gerar NSIS assinado
+        shell: pwsh
+        run: ./tools/build-nsis.ps1
+      - name: Preparar e publicar
+        shell: pwsh
+        run: |
+          $version=(Get-Content studio/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          python tools/prepare-update.py --notes-file docs/RELEASE-NOTES.md
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --title "Conciliador Contábil $version" --notes-file docs/RELEASE-NOTES.md --latest
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar release.' }
+          }
+          gh release upload $env:GITHUB_REF_NAME "dist/release-$version/*" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar arquivos.' }
