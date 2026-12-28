@@ -1,6 +1,10 @@
-Conta ChatGPT em um painel lateral
+Mapa de vinculos dos lancamentos
 
-- Configurações de conta e modelo agora abrem ao lado da conversa.
-- Abertura e fechamento suaves, com suporte a movimento reduzido.
-- Feche pelo botão, pela tecla Esc ou clicando fora do painel.
-- A conversa permanece no lugar ao abrir as configurações.
+- Alternancia entre Lista e Mapa de vinculos.
+- Pagamento original, partidas e contrapartida entre empresas conectados.
+- Contas, documentos, valores e empresa nos blocos.
+- Avisos de vinculos ausentes ou divergentes.
+- Navegacao arrastando o fundo, zoom e centralizacao.
+- Abra o pagamento pela seta do bloco.
+
+Selecione um pagamento dos filtros atuais para ver sua arvore de vinculos reais.

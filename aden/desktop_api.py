@@ -228,6 +228,9 @@ def dispatch(s,request):
     if action=='payment_review':
         from .payment_review import set_payment_review
         return set_payment_review(s,p)
+    if action=='payment_graph':
+        from .payment_graph import payment_graph
+        return payment_graph(s,p)
     if action=='payment':return get_payment(s,p)
     if action=='payment_preview':return get_payment(s,{**p,'_preview':True})
     if action=='save_payment':return save_payment(s,p)

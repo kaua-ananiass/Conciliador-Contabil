@@ -1,3 +1,4 @@
+import PaymentLinkMap from './PaymentLinkMap';
 import { AppUpdater } from './AppUpdater';
 import React, { useEffect, useRef, useState, useMemo, useId } from "react";
 import { createRoot } from "react-dom/client";
@@ -203,6 +204,7 @@ function App() {
   }
   const [planLoading,setPlanLoading]=useState(false);
   const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
+  const [paymentView,setPaymentView]=useState<'list'|'map'>('list');
   const [deleteMonth,setDeleteMonth]=useState("");
   const [exportDialog,setExportDialog]=useState(false);
   useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
@@ -1018,7 +1020,12 @@ function App() {
                   {(dateFrom||dateTo)&&<button type="button" className="quiet" onClick={()=>{setDateFrom('');setDateTo('');}}>Limpar período</button>}
                   {invalidDateRange?<span role="alert">A data inicial não pode ser posterior à final.</span>:<small>Filtrar pela data do pagamento.</small>}
                 </div>
-                {visible.length ? (
+                <div className="payment-view-switch" role="group" aria-label="Visualiza??o dos lan?amentos"><button className={paymentView==='list'?'secondary':'quiet'} aria-pressed={paymentView==='list'} onClick={()=>setPaymentView('list')}>Lista</button><button className={paymentView==='map'?'secondary':'quiet'} aria-pressed={paymentView==='map'} onClick={()=>setPaymentView('map')}>Mapa de v?nculos</button></div>
+                {paymentView==='map'?<PaymentLinkMap company={company} plan={plan} rows={visible} onOpen={node=>{
+                  if(node.company===company&&node.plan===plan){void loadEntry(node.entry!);return;}
+                  pendingOrigin.current={id:node.entry!,company:node.company!,plan:node.plan!,workbook:node.workbook!,company_name:node.title};
+                  localStorage.setItem('aden.activeCompany',String(node.company));if(node.company!==company)setCompany(node.company!);else setPlan(node.plan!);
+                }}/>:visible.length ? (
                   <div className="table-wrap">
                     <table>
                       <thead>
