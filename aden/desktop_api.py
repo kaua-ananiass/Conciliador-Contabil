@@ -228,6 +228,9 @@ def dispatch(s,request):
     if action=='payment_review':
         from .payment_review import set_payment_review
         return set_payment_review(s,p)
+    if action in ('payment_report','payment_report_export'):
+        from .payment_reports import report_data,export_report
+        return (export_report if action=='payment_report_export' else report_data)(s,p)
     if action=='payment_graph':
         from .payment_graph import payment_graph
         return payment_graph(s,p)

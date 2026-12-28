@@ -1,3 +1,4 @@
+import PaymentReports from './PaymentReports';
 import LinksWorkspace from './LinksWorkspace';
 import { AppUpdater } from './AppUpdater';
 import React, { useEffect, useRef, useState, useMemo, useId } from "react";
@@ -164,7 +165,7 @@ function App() {
     [allMonths, setAllMonths] = useState(true),
     [accounts, setAccounts] = useState<Account[]>([]),
     [banks, setBanks] = useState<any[]>([]);
-  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules" | "installments" | "links">("guia"),
+  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules" | "installments" | "links" | "reports">("guia"),
     [entries, setEntries] = useState<Entry[]>([]),
     [filter, setFilter] = useState(""),
     [dateFrom,setDateFrom]=useState(''),
@@ -266,7 +267,7 @@ function App() {
     activeBook = books.find((b) => b.id === book);
   const scope = { company, plan };
   const total = totals(parts, cents(form.amount));
-  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'links' ? 'links' : page === 'rules' ? 'rules' : page === 'installments' ? 'installments' : 'payments';
+  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'reports' ? 'reports' : page === 'links' ? 'links' : page === 'rules' ? 'rules' : page === 'installments' ? 'installments' : 'payments';
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [settingsPage]);
@@ -910,6 +911,7 @@ function App() {
           </button>
           <button className={page==='installments'?'active':''} onClick={()=>guard(()=>setPage('installments'))}><Layers3 size={14}/>Parcelamentos</button>
           <button className={page==='links'?'active':''} onClick={()=>guard(()=>setPage('links'))}><Layers3 size={14}/>Vínculos</button>
+          <button className={page==='reports'?'active':''} onClick={()=>guard(()=>setPage('reports'))}><FileText size={14}/>Relatórios</button>
           <button className={page==='rules'?'active':''} onClick={()=>guard(()=>setPage('rules'))}><ShieldCheck size={14}/>Regras</button>
           <button
             className={page === "settings" ? "active" : ""}
@@ -1566,6 +1568,7 @@ function App() {
               </p>
             </PaymentWindow>
           )}
+          {page==='reports'&&<PaymentReports key={`reports:${company}:${plan}`} company={company} plan={plan} onOpen={loadEntry}/>}
           {page==='links'&&<LinksWorkspace key={`links:${company}:${plan}`} company={company} plan={plan} onOpen={node=>{
             if(node.company===company&&node.plan===plan){void loadEntry(node.entry!);return;}
             pendingOrigin.current={id:node.entry!,company:node.company!,plan:node.plan!,workbook:node.workbook!,company_name:node.title};
