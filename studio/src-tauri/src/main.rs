@@ -87,4 +87,12 @@ fn aden_legacy()->Result<(),String>{
     Command::new(exe).arg("--data-dir").arg(std::env::var_os("ADEN_DATA_DIR").map(PathBuf::from).unwrap_or(root.join("dados"))).spawn().map_err(|_|"Não foi possível abrir o editor anterior.".to_string())?;
     Ok(())
 }
-fn main(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_updater::Builder::new().build()).invoke_handler(tauri::generate_handler![aden_request,aden_legacy,guia_chatgpt]).run(tauri::generate_context!()).expect("Falha ao abrir Conciliador Contábil");}
+#[tauri::command]
+fn open_update_download()->Result<(),String>{
+    let url="https://github.com/kaua-ananiass/Conciliador-Contabil/releases/latest";
+    let mut command=Command::new("explorer.exe");command.arg(url);
+    #[cfg(windows)] {use std::os::windows::process::CommandExt;command.creation_flags(0x08000000);}
+    command.spawn().map_err(|e|format!("Nao foi possivel abrir o navegador: {e}"))?;
+    Ok(())
+}
+fn main(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_updater::Builder::new().build()).invoke_handler(tauri::generate_handler![aden_request,aden_legacy,guia_chatgpt,open_update_download]).run(tauri::generate_context!()).expect("Falha ao abrir Conciliador Contábil");}

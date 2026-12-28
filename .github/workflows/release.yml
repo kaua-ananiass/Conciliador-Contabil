@@ -4,6 +4,9 @@ on:
     tags: ['v*']
 permissions:
   contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   windows:
     runs-on: windows-latest
@@ -14,14 +17,27 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Preservar release já preparada ou publicada
+        id: existing
+        shell: pwsh
+        run: |
+          gh release view $env:GITHUB_REF_NAME --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) { 'skip=true' >> $env:GITHUB_OUTPUT } else { 'skip=false' >> $env:GITHUB_OUTPUT }
+      - name: Encerrar publicação duplicada
+        if: steps.existing.outputs.skip == 'true'
+        run: echo 'Release existente preservada. Nenhum instalador ou assinatura será substituído.'
       - uses: actions/setup-python@v5
+        if: steps.existing.outputs.skip != 'true'
         with:
           python-version: '3.13'
       - uses: actions/setup-node@v4
+        if: steps.existing.outputs.skip != 'true'
         with:
           node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.existing.outputs.skip != 'true'
       - name: Conferir versão e assinatura
+        if: steps.existing.outputs.skip != 'true'
         shell: pwsh
         run: |
           $version=(Get-Content studio/src-tauri/tauri.conf.json | ConvertFrom-Json).version
@@ -29,23 +45,25 @@ jobs:
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Configure a chave de assinatura nos secrets do repositório.' }
           python tools/check_publication.py
       - name: Instalar serviços Python
+        if: steps.existing.outputs.skip != 'true'
         shell: pwsh
         run: |
           python -m venv .venv
           Get-Content requirements.txt | Where-Object { $_ -notmatch '^PySide6' } | Set-Content requirements-release.txt
           .venv/Scripts/python -m pip install -r requirements-release.txt pyinstaller
       - name: Gerar NSIS assinado
+        if: steps.existing.outputs.skip != 'true'
         shell: pwsh
         run: ./tools/build-nsis.ps1
       - name: Preparar e publicar
+        if: steps.existing.outputs.skip != 'true'
         shell: pwsh
         run: |
           $version=(Get-Content studio/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           python tools/prepare-update.py --notes-file docs/RELEASE-NOTES.md
-          gh release view $env:GITHUB_REF_NAME *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $env:GITHUB_REF_NAME --title "Conciliador Contábil $version" --notes-file docs/RELEASE-NOTES.md --latest
-            if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar release.' }
-          }
-          gh release upload $env:GITHUB_REF_NAME "dist/release-$version/*" --clobber
+          gh release create $env:GITHUB_REF_NAME --draft --title "Conciliador Contábil $version" --notes-file docs/RELEASE-NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw 'Release existente ou falha ao preparar rascunho. Nada foi sobrescrito.' }
+          gh release upload $env:GITHUB_REF_NAME "dist/release-$version/*"
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar arquivos.' }
+          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar release.' }

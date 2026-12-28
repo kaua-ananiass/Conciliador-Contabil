@@ -15,6 +15,12 @@ Para uma compilação local, `tools/build-nsis.ps1` usa a chave informada na var
 
 Endpoint público: `https://github.com/kaua-ananiass/Conciliador-Contabil/releases/latest/download/latest.json`.
 
+## Integridade da publicação
+
+A partir de 0.4.7, o workflow ignora tags que já possuem release, inclusive um rascunho preparado localmente. Nunca substitua instalador, assinatura ou manifesto de uma versão publicada. Publique outra versão para qualquer alteração. O workflow cria um rascunho, envia todos os arquivos sem sobrescrever e só depois publica a release. Isso evita que uma compilação local e outra no GitHub gerem arquivos diferentes na mesma URL, invalidando a assinatura que uma instalação já carregou.
+
+O aplicativo consulta novamente os metadados ao clicar para instalar e diferencia a etapa de download/assinatura da abertura do instalador. Uma falha exibe os detalhes técnicos e oferece o download oficial pelo navegador. A conferência da assinatura permanece obrigatória.
+
 Esta assinatura valida o conteúdo recebido pelo atualizador Tauri. Ela não é um certificado Authenticode do Windows.
 
 As instalações anteriores à versão 0.4.1 precisam instalar a primeira versão com atualizador manualmente. O programa não modifica a localização dos dados durante as atualizações.
