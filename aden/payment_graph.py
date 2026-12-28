@@ -3,6 +3,15 @@ import json
 from sqlalchemy import select
 from .models import Entry, Company, Account, Supplier
 from .desktop_api import scope, payment_rows, plain
+from math import ceil
+
+
+def text_height(value,columns,line_height):
+    return sum(max(1,ceil(len(line)/columns)) for line in str(value or '').split('\n'))*line_height
+
+
+def payment_height(node,lines=()):
+    return max(175,80+text_height(node['title'],25,18)+text_height(node.get('supplier'),30,16)+text_height(node.get('bank'),32,15)+text_height(node.get('document'),16,16)+sum(max(26,text_height(line['name'],22,15)+8) for line in lines))
 
 
 def payment_graph(service, payload):
@@ -30,6 +39,8 @@ def payment_graph(service, payload):
             total=metadata.get('payment_total_cents',row.amount_cents or 0)
             supplier=session.get(Supplier,row.supplier_id) if row.supplier_id else None
             nodes.append(dict(id=key,x=x,y=y,kind='payment',title=owner.name if owner else 'Empresa indisponível',supplier=row.supplier_name,supplier_tax_id=supplier.tax_id if supplier else '',document=metadata.get('payment_document',row.document),date=plain(row.payment_date),amount=total,bank=row.bank_name,company=row.company_id,plan=row.plan_id,workbook=row.workbook_id,entry=row.id))
+            nodes[-1]['height']=payment_height(nodes[-1])
+            main_height=nodes[-1]['height'];offset=0
             debit=credit=0
             for index,part in enumerate(rows):
                 lines=[]
@@ -39,10 +50,12 @@ def payment_graph(service, payload):
                     if code and side=='debit':debit+=part.amount_cents or 0
                     if code and side=='credit':credit+=part.amount_cents or 0
                 child=key+'-part-'+str(part.id)
-                nodes.append(dict(id=child,x=x+370,y=y+index*170,kind='part',title='Partida contábil',lines=lines))
+                part_height=max(145,50+sum(text_height(line['name'],24,15)+26 for line in lines))
+                nodes.append(dict(id=child,x=x+370,y=y+offset,height=part_height,kind='part',title='Partida contábil',lines=lines))
+                offset+=part_height+25
                 edges.append(dict(source=key,target=child,state='ok'))
             balanced=debit==credit==total
-            return max(1,len(rows))*170,balanced
+            return max(main_height,offset),balanced
 
         height,balanced=block(root,'origin',40,50)
         if not balanced:warnings.append('As partidas do pagamento não fecham com o total.')
@@ -109,7 +122,7 @@ def all_payment_links(service,payload):
             edges.extend({**edge,'source':prefix+edge['source'],'target':prefix+edge['target']} for edge in graph['edges'])
             origin=graph['nodes'][0]
             warnings.extend(f"{origin['supplier']} · {origin['document'] or 'Sem documento'}: {message}" for message in graph['warnings'])
-            height=max(height,max(node['y']+145 for node in graph['nodes'])+100)
+            height=max(height,max(node['y']+node.get('height',145) for node in graph['nodes'])+100)
         y+=height
     return dict(nodes=nodes,edges=edges,warnings=warnings,linked=bool(graphs),groups=len(graphs),unlinked=unlinked)
 
@@ -128,13 +141,14 @@ def supplier_groups(graphs,unlinked):
         groups.setdefault(key,[]).append(graph)
     nodes=[];edges=[];y=40
     for index,items in enumerate(groups.values()):
-        vendor=f'supplier-{index}';invoices=[];offset=90
+        vendor=f'supplier-{index}';invoices=[];offset=70+text_height(items[0]['nodes'][0]['supplier'],34,20)
         for number,graph in enumerate(items):
             origin=graph['nodes'][0]
             lines=[line for node in graph['nodes'] if node['id'].startswith('origin-part-') for line in node.get('lines',[])]
             counterpart=next((node for node in graph['nodes'] if node['id']=='counterpart'),None)
             peer_lines=[line for node in graph['nodes'] if node['id'].startswith('counterpart-part-') for line in node.get('lines',[])]
-            row_height=max(170,95+len(lines)*24,160+len(peer_lines)*26)
+            invoice_height=70+text_height(origin['title'],42,15)+text_height(origin.get('bank'),44,14)+text_height(origin.get('document'),26,15)+len(lines)*24
+            row_height=max(170,invoice_height+12,payment_height(counterpart,peer_lines)+12 if counterpart else 170)
             invoices.append({**origin,'id':f'{vendor}-invoice-{number}','lines':lines,'offset':offset,'height':row_height})
             target=f'{vendor}-target-{number}'
             edge=next((edge for edge in graph['edges'] if edge['target'] in ('counterpart','missing')),None)

@@ -5,6 +5,27 @@ from tests.test_intercompany import IntercompanyTests
 
 
 class PaymentGraphTests(IntercompanyTests):
+    def test_long_card_contents_expand_without_overlapping_other_nodes(self):
+        from aden.models import Company, Account
+        data=self.relation_payload()
+        data['form']['supplier_name']='Fornecedor fictício com razão social extensa para conferência do mapa ' * 2
+        data['form']['bank_name']='Banco fictício - Conta de pagamento com identificação completa ' * 2
+        data['form']['document']='000001234567890 / 000009876543210 / 000001111111111'
+        with self.db.Session.begin() as session:
+            session.get(Company,self.payer).name='Empresa pagadora fictícia com identificação extensa ' * 2
+            for account in session.scalars(select(Account).where(Account.company_id==self.payer)):
+                account.description='Empréstimos entre partes relacionadas - descrição completa da conta contábil ' * 2
+        saved=self.call('save_payment',**data)
+        graph=self.call('payment_graph',ids=[saved['id']],group_suppliers=True)
+        peer=next(node for node in graph['nodes'] if node['kind']=='linked-payment')
+        vendor=next(node for node in graph['nodes'] if node['kind']=='supplier')
+        self.assertGreater(peer['height'],350)
+        self.assertGreaterEqual(vendor['height'],peer['y']-vendor['y']+peer['height'])
+        detailed=self.call('payment_graph',id=saved['id'])
+        for index,a in enumerate(detailed['nodes']):
+            for b in detailed['nodes'][index+1:]:
+                self.assertTrue(a['x']+320<=b['x'] or b['x']+320<=a['x'] or a['y']+a.get('height',145)<=b['y'] or b['y']+b.get('height',145)<=a['y'])
+
     def test_supplier_group_keeps_invoices_and_counterparties_separate(self):
         first=self.call('save_payment',**self.relation_payload())
         second=self.call('save_payment',**self.relation_payload())
