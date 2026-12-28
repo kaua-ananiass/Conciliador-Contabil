@@ -25,3 +25,6 @@
 .payment-map-lines text{font-size:10px;paint-order:stroke;stroke:#08121f;stroke-width:5px;stroke-linejoin:round}
 .payment-map-info{color:#8da9bc;font-size:12px}
 @media(max-width:1000px){.payment-link-map{padding:16px}.payment-map-legend{flex-wrap:wrap;gap:10px}.payment-map-legend small{width:100%;margin-left:0}.payment-map-summary{align-items:flex-start;flex-direction:column;gap:6px}}
+
+/* The canvas is navigated by dragging, never by native text selection. */
+.payment-map-viewport,.payment-map-viewport *{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}

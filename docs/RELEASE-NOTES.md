@@ -1,9 +1,8 @@
-Todos os vínculos em um mapa com visual glass
+Navegação do mapa sem seleção involuntária
 
-- Opção Todos os vínculos, reunindo as conexões dos pagamentos filtrados.
-- Árvores distribuídas em colunas, sem sobreposição dos blocos.
-- Contagem de vínculos e pagamentos sem contrapartida.
-- Cards translúcidos com efeito de vidro, bordas suaves e conexões iluminadas.
-- Seleção individual, zoom, arraste e abertura dos lançamentos preservados.
+- Corrigida a seleção de textos ao arrastar o fundo do mapa.
+- Arraste iniciado somente com o botão principal do mouse.
+- Movimento encerrado corretamente quando o ponteiro é cancelado ou perde a captura.
+- Botões de abertura dos pagamentos continuam disponíveis.
 
-Para ver todos os meses, selecione Todos os meses e limpe os filtros de data ou fornecedor.
+Use o fundo do mapa para navegar e a roda do mouse para ampliar.
