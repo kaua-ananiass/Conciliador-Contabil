@@ -1,9 +1,10 @@
-Correção da instalação de atualizações
+Vínculos em uma aba própria com mapa em tela inteira
 
-- A versão e a assinatura são conferidas novamente antes de baixar.
-- Download, validação e abertura do instalador têm estados separados.
-- Detalhes do erro e opção de abrir o instalador oficial pelo navegador.
-- A publicação no GitHub preserva os arquivos das versões existentes.
-- Releases são publicadas somente depois do envio completo dos arquivos.
+- Aba Vínculos na navegação principal, ao lado de Parcelamentos.
+- Mapa ocupa toda a área abaixo do cabeçalho.
+- Filtros flutuantes por mês e por fornecedor, nota ou banco.
+- Consulta independente da seleção da lista de lançamentos.
+- Todos os meses carregados ao abrir, com agrupamento por fornecedor.
+- Zoom, arraste e abertura dos pagamentos preservados.
 
-Corrige a substituição duplicada do instalador pela compilação automática, que podia invalidar uma assinatura já carregada pelo programa.
+O seletor de empresas permanece disponível no cabeçalho. A visualização não altera lançamentos.

@@ -1,5 +1,7 @@
 # Mapa de vínculos
 
+Na versão 0.4.8, o mapa foi movido para a aba **Vínculos**, ao lado de Parcelamentos na navegação principal. Ele ocupa a área abaixo do cabeçalho e carrega todos os meses da empresa e plano selecionados, independentemente dos filtros usados na tela Lançamentos. Os controles flutuantes permitem filtrar por mês, fornecedor, documento ou banco. O botão de atualizar recarrega os pagamentos. O cabeçalho continua acessível para trocar de empresa. A abertura de um pagamento utiliza a edição existente.
+
 Na tela Lançamentos, escolha **Mapa de vínculos**. O seletor de pagamento considera os filtros da lista. Cada árvore mostra um pagamento e as conexões registradas, sem inferir vínculos por nome ou valor semelhante.
 
 Na versão 0.4.4, **Todos os vínculos** é a seleção inicial. Ela reúne as árvores com conexão entre empresas nos filtros atuais, sem repetir origens, e informa quantos pagamentos não possuem vínculo. Para consultar a empresa inteira, selecione Todos os meses e limpe a busca e as datas. A seleção individual continua disponível. As árvores são posicionadas em faixas de duas colunas com alturas calculadas para evitar sobreposição. O mapa continua sendo apenas de leitura.

@@ -1,4 +1,4 @@
-import PaymentLinkMap from './PaymentLinkMap';
+import LinksWorkspace from './LinksWorkspace';
 import { AppUpdater } from './AppUpdater';
 import React, { useEffect, useRef, useState, useMemo, useId } from "react";
 import { createRoot } from "react-dom/client";
@@ -164,7 +164,7 @@ function App() {
     [allMonths, setAllMonths] = useState(true),
     [accounts, setAccounts] = useState<Account[]>([]),
     [banks, setBanks] = useState<any[]>([]);
-  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules" | "installments">("guia"),
+  const [page, setPage] = useState<"list" | "form" | "settings" | "guia" | "rules" | "installments" | "links">("guia"),
     [entries, setEntries] = useState<Entry[]>([]),
     [filter, setFilter] = useState(""),
     [dateFrom,setDateFrom]=useState(''),
@@ -204,7 +204,6 @@ function App() {
   }
   const [planLoading,setPlanLoading]=useState(false);
   const [expandedPayments,setExpandedPayments]=useState<Set<number>>(new Set());
-  const [paymentView,setPaymentView]=useState<'list'|'map'>('list');
   const [deleteMonth,setDeleteMonth]=useState("");
   const [exportDialog,setExportDialog]=useState(false);
   useEffect(()=>{setExpandedPayments(new Set());},[company,plan,entries]);
@@ -267,7 +266,7 @@ function App() {
     activeBook = books.find((b) => b.id === book);
   const scope = { company, plan };
   const total = totals(parts, cents(form.amount));
-  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'rules' ? 'rules' : page === 'installments' ? 'installments' : 'payments';
+  const settingsPage = page === "settings" ? 'settings' : page === 'guia' ? 'guia' : page === 'links' ? 'links' : page === 'rules' ? 'rules' : page === 'installments' ? 'installments' : 'payments';
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [settingsPage]);
@@ -910,6 +909,7 @@ function App() {
             Lançamentos
           </button>
           <button className={page==='installments'?'active':''} onClick={()=>guard(()=>setPage('installments'))}><Layers3 size={14}/>Parcelamentos</button>
+          <button className={page==='links'?'active':''} onClick={()=>guard(()=>setPage('links'))}><Layers3 size={14}/>Vínculos</button>
           <button className={page==='rules'?'active':''} onClick={()=>guard(()=>setPage('rules'))}><ShieldCheck size={14}/>Regras</button>
           <button
             className={page === "settings" ? "active" : ""}
@@ -923,7 +923,7 @@ function App() {
             setPortfolio(value);const available=companies.filter(c=>value!=='lumen'||lumen.wallet_company_ids.includes(c.id));
             if(!available.some(c=>c.id===company)){reset();setCompany(available[0]?.id||0);setPage('list');}
           })}
-          onSelect={value=>guard(()=>{reset();setCompany(value);localStorage.setItem('aden.activeCompany',String(value));setPage('list');})}/>
+          onSelect={value=>guard(()=>{reset();setCompany(value);localStorage.setItem('aden.activeCompany',String(value));setPage(page==='links'?'links':'list');})}/>
       </header>
       {error && page!=="form" && (
         <div className="error-banner" role="alert">
@@ -1020,12 +1020,7 @@ function App() {
                   {(dateFrom||dateTo)&&<button type="button" className="quiet" onClick={()=>{setDateFrom('');setDateTo('');}}>Limpar período</button>}
                   {invalidDateRange?<span role="alert">A data inicial não pode ser posterior à final.</span>:<small>Filtrar pela data do pagamento.</small>}
                 </div>
-                <div className="payment-view-switch" role="group" aria-label="Visualização dos lançamentos"><button className={paymentView==='list'?'secondary':'quiet'} aria-pressed={paymentView==='list'} onClick={()=>setPaymentView('list')}>Lista</button><button className={paymentView==='map'?'secondary':'quiet'} aria-pressed={paymentView==='map'} onClick={()=>setPaymentView('map')}>Mapa de vínculos</button></div>
-                {paymentView==='map'?<PaymentLinkMap company={company} plan={plan} rows={visible} onOpen={node=>{
-                  if(node.company===company&&node.plan===plan){void loadEntry(node.entry!);return;}
-                  pendingOrigin.current={id:node.entry!,company:node.company!,plan:node.plan!,workbook:node.workbook!,company_name:node.title};
-                  localStorage.setItem('aden.activeCompany',String(node.company));if(node.company!==company)setCompany(node.company!);else setPlan(node.plan!);
-                }}/>:visible.length ? (
+                {visible.length ? (
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -1571,6 +1566,11 @@ function App() {
               </p>
             </PaymentWindow>
           )}
+          {page==='links'&&<LinksWorkspace key={`links:${company}:${plan}`} company={company} plan={plan} onOpen={node=>{
+            if(node.company===company&&node.plan===plan){void loadEntry(node.entry!);return;}
+            pendingOrigin.current={id:node.entry!,company:node.company!,plan:node.plan!,workbook:node.workbook!,company_name:node.title};
+            localStorage.setItem('aden.activeCompany',String(node.company));if(node.company!==company)setCompany(node.company!);else setPlan(node.plan!);
+          }}/>}
           {page==='installments'&&<><header className="page-heading"><div><span className="eyebrow">HISTÓRICO COMPLETO DA EMPRESA</span><h1>Parcelamentos<span className="dot">.</span></h1><p>Notas, parcelas e pagamentos de todas as competências.</p></div></header><InstallmentHistory key={`installments:${company}:${plan}`} scope={scope} onOpenPayment={loadEntry}/></>}
           {page==='rules'&&<RulesWorkspace key={`rules:${company}:${plan}`} company={activeCompany} plan={plan} accounts={accounts} connections={{fiscal:{settings:profiles.fiscal,password:passwords.fiscal||passwords.contabil||''},contabil:{settings:profiles.contabil,password:passwords.contabil||''}}}/>}
           {page==='guia'&&<Contia key={`${company}:${plan}`} company={activeCompany} plan={plan} connections={{fiscal:{settings:profiles.fiscal,password:passwords.fiscal||passwords.contabil||''},contabil:{settings:profiles.contabil,password:passwords.contabil||''}}} onApplied={afterGuia} onViewPayment={loadEntry}/>}
