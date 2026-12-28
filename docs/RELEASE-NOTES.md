@@ -1,8 +1,9 @@
-Navegação do mapa sem seleção involuntária
+Mapa agrupado por fornecedor
 
-- Corrigida a seleção de textos ao arrastar o fundo do mapa.
-- Arraste iniciado somente com o botão principal do mouse.
-- Movimento encerrado corretamente quando o ponteiro é cancelado ou perde a captura.
-- Botões de abertura dos pagamentos continuam disponíveis.
+- Um card maior por fornecedor, reunindo seus pagamentos.
+- Notas, datas, valores e classificação separados dentro do card.
+- Cada nota mantém a conexão com sua própria contrapartida.
+- Opção Agrupar por fornecedor para alternar com o mapa detalhado.
+- CNPJs diferentes permanecem separados, mesmo com nomes iguais.
 
-Use o fundo do mapa para navegar e a roda do mouse para ampliar.
+O agrupamento é somente visual e não altera ou soma os lançamentos salvos.

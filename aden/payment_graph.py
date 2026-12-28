@@ -1,7 +1,7 @@
 """Read-only graph of actual payment links, including inconsistent links."""
 import json
 from sqlalchemy import select
-from .models import Entry, Company, Account
+from .models import Entry, Company, Account, Supplier
 from .desktop_api import scope, payment_rows, plain
 
 
@@ -28,7 +28,8 @@ def payment_graph(service, payload):
             rows=list(session.scalars(select(Entry).where(Entry.company_id==row.company_id,Entry.plan_id==row.plan_id,Entry.group_id==row.group_id,Entry.deleted==False))) if row.group_id else [row]
             accounts={a.code:a.description for a in session.scalars(select(Account).where(Account.company_id==row.company_id,Account.plan_id==row.plan_id))}
             total=metadata.get('payment_total_cents',row.amount_cents or 0)
-            nodes.append(dict(id=key,x=x,y=y,kind='payment',title=owner.name if owner else 'Empresa indisponível',supplier=row.supplier_name,document=metadata.get('payment_document',row.document),date=plain(row.payment_date),amount=total,bank=row.bank_name,company=row.company_id,plan=row.plan_id,workbook=row.workbook_id,entry=row.id))
+            supplier=session.get(Supplier,row.supplier_id) if row.supplier_id else None
+            nodes.append(dict(id=key,x=x,y=y,kind='payment',title=owner.name if owner else 'Empresa indisponível',supplier=row.supplier_name,supplier_tax_id=supplier.tax_id if supplier else '',document=metadata.get('payment_document',row.document),date=plain(row.payment_date),amount=total,bank=row.bank_name,company=row.company_id,plan=row.plan_id,workbook=row.workbook_id,entry=row.id))
             debit=credit=0
             for index,part in enumerate(rows):
                 lines=[]
@@ -96,6 +97,8 @@ def all_payment_links(service,payload):
         seen.add(key)
         if not graph['linked']:unlinked+=1;continue
         graphs.append(graph)
+    if payload.get('group_suppliers') is True:
+        return supplier_groups(graphs,unlinked)
     y=0
     for index in range(0,len(graphs),2):
         band=graphs[index:index+2];height=0
@@ -109,3 +112,39 @@ def all_payment_links(service,payload):
             height=max(height,max(node['y']+145 for node in graph['nodes'])+100)
         y+=height
     return dict(nodes=nodes,edges=edges,warnings=warnings,linked=bool(graphs),groups=len(graphs),unlinked=unlinked)
+
+
+def supplier_groups(graphs,unlinked):
+    """Fold only the visual presentation; every invoice keeps its own origin and link."""
+    from .domain import normalize
+    import re
+    groups={};warnings=[]
+    for graph in graphs:
+        origin=graph['nodes'][0]
+        tax=re.sub(r'\D','',origin.get('supplier_tax_id') or '')
+        key=('tax',tax) if tax else ('name',normalize(origin['supplier']))
+        # Unnamed suppliers must never collapse unrelated payments.
+        if not key[1]:key=('entry',origin['entry'])
+        groups.setdefault(key,[]).append(graph)
+    nodes=[];edges=[];y=40
+    for index,items in enumerate(groups.values()):
+        vendor=f'supplier-{index}';invoices=[];offset=90
+        for number,graph in enumerate(items):
+            origin=graph['nodes'][0]
+            lines=[line for node in graph['nodes'] if node['id'].startswith('origin-part-') for line in node.get('lines',[])]
+            counterpart=next((node for node in graph['nodes'] if node['id']=='counterpart'),None)
+            peer_lines=[line for node in graph['nodes'] if node['id'].startswith('counterpart-part-') for line in node.get('lines',[])]
+            row_height=max(170,95+len(lines)*24,160+len(peer_lines)*26)
+            invoices.append({**origin,'id':f'{vendor}-invoice-{number}','lines':lines,'offset':offset,'height':row_height})
+            target=f'{vendor}-target-{number}'
+            edge=next((edge for edge in graph['edges'] if edge['target'] in ('counterpart','missing')),None)
+            if counterpart:
+                nodes.append({**counterpart,'id':target,'x':540,'y':y+offset,'height':row_height-12,'lines':peer_lines,'kind':'linked-payment'})
+            else:
+                nodes.append(dict(id=target,x=540,y=y+offset,height=row_height-12,kind='missing',title='Vínculo ausente',supplier='Origem ou contrapartida não disponível.'))
+            edges.append(dict(source=vendor,target=target,source_offset=offset+(row_height-12)/2,state=edge['state'] if edge else 'error',label=''))
+            warnings.extend(f"{origin['supplier']} · {origin['document'] or 'Sem documento'}: {message}" for message in graph['warnings'])
+            offset+=row_height
+        nodes.append(dict(id=vendor,x=40,y=y,width=440,height=offset+12,kind='supplier',title=items[0]['nodes'][0]['supplier'] or 'Fornecedor não informado',invoices=invoices,amount=sum(item['amount'] for item in invoices)))
+        y+=offset+100
+    return dict(nodes=nodes,edges=edges,warnings=warnings,linked=bool(graphs),groups=len(graphs),suppliers=len(groups),unlinked=unlinked)

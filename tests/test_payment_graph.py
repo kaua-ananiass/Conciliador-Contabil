@@ -5,6 +5,34 @@ from tests.test_intercompany import IntercompanyTests
 
 
 class PaymentGraphTests(IntercompanyTests):
+    def test_supplier_group_keeps_invoices_and_counterparties_separate(self):
+        first=self.call('save_payment',**self.relation_payload())
+        second=self.call('save_payment',**self.relation_payload())
+        graph=self.call('payment_graph',ids=[first['id'],second['id']],group_suppliers=True)
+        self.assertEqual(graph['suppliers'],1)
+        self.assertEqual(graph['groups'],2)
+        self.assertEqual(len(graph['nodes']),3)
+        vendor=next(node for node in graph['nodes'] if node['kind']=='supplier')
+        self.assertEqual({row['entry'] for row in vendor['invoices']},{first['id'],second['id']})
+        self.assertEqual(vendor['amount'],20300)
+        self.assertEqual(len(graph['edges']),2)
+        self.assertNotEqual(graph['edges'][0]['source_offset'],graph['edges'][1]['source_offset'])
+        self.assertTrue(all(len(row['lines'])==3 for row in vendor['invoices']))
+        self.assertTrue(all(node['y']+node.get('height',145)<=vendor['y']+vendor['height'] for node in graph['nodes'] if node['kind']=='linked-payment'))
+
+    def test_supplier_group_does_not_merge_distinct_tax_ids(self):
+        import copy
+        from aden.payment_graph import supplier_groups
+        saved=self.call('save_payment',**self.relation_payload())
+        original=self.call('payment_graph',id=saved['id'])
+        first=copy.deepcopy(original);second=copy.deepcopy(original)
+        first['nodes'][0]['supplier_tax_id']='11111111000111'
+        second['nodes'][0]['supplier_tax_id']='22222222000122'
+        graph=supplier_groups([first,second],0)
+        self.assertEqual(graph['suppliers'],2)
+        vendors=[node for node in graph['nodes'] if node['kind']=='supplier']
+        self.assertGreaterEqual(vendors[1]['y'],vendors[0]['y']+vendors[0]['height'])
+
     def test_all_links_respects_selection_and_places_trees_without_overlap(self):
         first=self.call('save_payment',**self.relation_payload())
         second=self.call('save_payment',**self.relation_payload())
