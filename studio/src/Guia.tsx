@@ -1,3 +1,4 @@
+import {ChatGPTAccountDrawer} from './components/ChatGPTAccountDrawer';
 import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
@@ -177,13 +178,15 @@ export default function Contia({company,plan,connections,onApplied,onViewPayment
    {status.connected&&<span className="imposto-connection" title="ChatGPT conectado"><i/>ChatGPT conectado</span>}
    <button className="icon" aria-label="Configurar conta da Contia" aria-expanded={settings} onClick={()=>setSettings(value=>!value)}><Settings2 size={16}/></button>
   </div>
-  {settings&&<section className="guia-account-panel" aria-label="Conta ChatGPT"><div><strong>{status.email||'Conecte sua conta do ChatGPT'}</strong><p>O uso segue a autorização e os limites disponíveis na sua conta.</p></div>
+  <ChatGPTAccountDrawer open={settings} onClose={()=>setSettings(false)}><section className="guia-account-panel" aria-label="Conta ChatGPT"><div><strong>{status.email||'Conecte sua conta do ChatGPT'}</strong><p>O uso segue a autorização e os limites disponíveis na sua conta.</p></div>
    {!!status.accounts?.length&&<label>Conta<select aria-label="Conta ChatGPT da Contia" disabled={!!authBusy||thinking} value={status.client_id||''} onChange={e=>void auth('select_account',{account_id:e.target.value})}>{status.accounts.map((account:any)=><option key={account.id} value={account.id}>{account.label}</option>)}</select></label>}
    {status.connected&&<label>Modelo<select aria-label="Modelo da Contia" value={model} disabled={thinking||!!authBusy} onChange={e=>{setModel(e.target.value);localStorage.setItem('aden.guia.model',e.target.value);}}>{models.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>}
    <div className="guia-account-actions"><button className="secondary" disabled={!!authBusy||thinking} onClick={()=>void auth('login',{new_account:!!status.accounts?.length})}>Adicionar conta</button><button className="quiet" disabled={!!authBusy||thinking} onClick={()=>void auth('login')}>Reconectar</button><button className="quiet" disabled={!!authBusy||thinking} onClick={()=>void auth('usage')}>Ver uso</button>{status.connected&&<button className="quiet" disabled={!!authBusy||thinking} onClick={()=>void auth('logout')}><LogOut size={14}/>Desconectar</button>}</div>
    <div className="imposto-settings-rules"><button className="text-button" onClick={()=>{setShowRules(value=>!value);void loadRules().catch(e=>setError(String(e)));}} aria-expanded={showRules}>Regras desta empresa · {rules.filter(rule=>rule.active).length} ativas</button>{showRules&&<div className="guia-rules">{rules.length?rules.map(rule=><div key={rule.id}><strong>{rule.contains||rule.supplier_name}{!rule.active?' · inativa':''}</strong>{rule.contains&&rule.supplier_name&&<span>{rule.supplier_name}</span>}<span>D {rule.debit||'—'} · C {rule.credit||'—'}</span></div>):<p>Nenhuma regra cadastrada.</p>}</div>}</div>
    <p className="guia-privacy">Ao conversar, a empresa, o plano de contas, as regras e uma amostra de lançamentos recentes são enviados ao ChatGPT. As propostas só são salvas depois de aplicar.</p>
-  </section>}
+   {authBusy&&<p role="status">{authBusy==='login'?'Conclua o login no navegador.':'Aguarde, processando sua conta...'}{authBusy==='login'&&<button className="text-button" onClick={()=>void chatgpt({action:'cancel'}).catch(e=>setError(String(e)))}>Cancelar login</button>}</p>}
+   {error&&<div className="guia-error" role="alert">{error}</div>}
+  </section></ChatGPTAccountDrawer>
   {authBusy==='login'&&<div className="guia-login-note" role="status"><Loader2 size={16} className="spin"/>Conclua o login no navegador para voltar à Contia.<button className="text-button" onClick={()=>void chatgpt({action:'cancel'}).catch(e=>setError(String(e)))}>Cancelar login</button></div>}
   <div className="imposto-workspace">
    {!rulesMode&&<ImpostoHistoryDrawer open={sidebar} onToggle={()=>setSidebar(value=>!value)} onClose={()=>setSidebar(false)} chats={chats} active={chat.id} busy={busy} onNew={()=>switchChat()} onSelect={id=>switchChat(id)} onRename={rename} onDelete={id=>void deleteChat(id)}/>}
