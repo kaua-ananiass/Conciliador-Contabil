@@ -1,10 +1,8 @@
-Relatórios e gráficos interativos de pagamentos
+Correções visuais nos relatórios
 
-- Nova aba Relatórios na navegação principal.
-- Barras por fornecedor ou por data, com valores ao passar o mouse.
-- Clique nas barras para detalhar os pagamentos e abrir lançamentos.
-- Filtros por data inicial, final e fornecedor, nota ou banco.
-- Exportação de relatório HTML formatado para impressão ou salvar como PDF no navegador.
-- Totais por pagamento, sem duplicar partidas múltiplas.
+- A caixa com fornecedor e valor não é mais cortada pelo gráfico.
+- Posição ajustada aos limites da janela, inclusive para nomes longos.
+- Campos de período De / Até iguais aos da tela de Lançamentos.
+- Digitação em dd/mm/aaaa e Enter para avançar da data inicial à final.
 
-As visualizações e a exportação são de leitura, sem alterar os lançamentos.
+Gráficos, filtros e exportação de relatórios preservados.
